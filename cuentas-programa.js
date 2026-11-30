@@ -42,7 +42,7 @@ const CENTRO_PARTIDA_ = {
 
 /* La versión que se enseña en el panel. Codigo.gs tiene la suya; mientras
    esta exista, manda esta. */
-const VERSION_BD = 'BD v231';
+const VERSION_BD = 'BD v232';
 
 /*** BaseHojas.gs ***/
 /*** ================= NOMBRES DE PESTAÑAS, PREFIJOS Y CLAVES QUE USA TODO EL PROGRAMA =================
@@ -18806,7 +18806,7 @@ function pasosArrancarVuelta_() {
       reg = { inicio: ahora, vueltas: 1, trabajoMs: 0, esperaMs: 0, ms: {}, cortada: false, hechos: {}, cadena: 1, sinAvance: 0, reinicios: 0, repetidos: 0 };
     }
     reg.encadenar = false; reg.parada = false;
-    reg.abierta = true; reg.enMarcha = true; reg.ultimo = ahora;
+    reg.abierta = true; reg.enMarcha = true; reg.ultimo = ahora; reg.vueltaDesde = ahora;   // instrucción 204: cuándo empezó ESTA vuelta (`inicio` se queda en la de la primera)
     PASOS_ = { reg: reg, ms: {}, vuelta: {}, actual: '', desde: ahora, volcadoDesde: ahora };
     pasosGuardar_(reg);
   } catch (e) { PASOS_ = null; }
@@ -31290,7 +31290,10 @@ function documentoTomarDatos_(marca, c) {
       return { ok: false, reintentar: true, fase: DOC_DATOS_FASE_ };
     }
     const reg = typeof pasosLeer_ === 'function' ? pasosLeer_() : null;
-    const arranco = !!reg && Number(reg.inicio) >= Number(d.lanzada) - 60000;
+    /* Instrucción 204: una actualización a medias de hace menos de 3 horas no abre otra: la CONTINÚA y conserva su `inicio`. Cuenta como nuestra si empezó, o si una vuelta suya empezó (`vueltaDesde`), después de pulsar. */
+    const desdeLa = Number(d.lanzada) - 60000;
+    const arranco = !!reg && (Number(reg.inicio) >= desdeLa || Number(reg.vueltaDesde) >= desdeLa);
+    if (arranco && reg.parada && reg.enMarcha !== true && reg.abierta !== false) return documentoDatosFalla_();   // se paró por el tope después de pulsar: no se espera a los 30 minutos
     if (arranco && reg.abierta === false) {
       documentosHuellasGuardar_(c.curso);   // lo que lleva cada pieza AHORA (si falla, la toma de datos falla: mejor eso que rehacer con huellas viejas)
       return { ok: true };

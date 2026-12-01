@@ -104,7 +104,7 @@
   async function viaNavegador(curso) {
     var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
     if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
-    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: ['informes', 'pendientes'], lineaHora: E.lineaHora });
+    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: ['informes', 'pendientes', 'mesa'], lineaHora: E.lineaHora });
     recibir(res);
     return activar(res);
   }
@@ -133,6 +133,8 @@
       var r = m[x[0]];
       DI.poner(r ? { unidades: [{ unidad: '', nombre: r.nombre, huella: r.huella, n: r.n, modelo: r }] } : null, res.curso, x[1]);
     });
+    var lm = res.mesa;   // fila 230: un listado por grado (`unidad` es el grado)
+    if (lm) DI.poner(lm.listados && lm.listados.length ? { unidades: lm.listados.map(function (h) { return { unidad: h.unidad, nombre: h.nombre, huella: h.huella, n: h.n, modelo: h }; }) } : null, res.curso, 'mesa');
     ['enterado', 'seguimiento'].forEach(function (k) {   // fila 229: una pieza por unidad
       var l = res.pendientes[k];
       DI.poner(l && l.length ? { unidades: l.map(function (h) { return { unidad: h.unidad, nombre: h.nombre, huella: h.huella, n: h.n, modelo: h }; }) } : null, res.curso, k);
@@ -145,7 +147,7 @@
   function paraInformes(curso, yaConectada) {   // sin la carpeta `cambios` las cuentas no se hacían aquí: se piden solo para los informes. `yaConectada`: la carpeta CENTRO DE DATOS ya está abierta en esta página (no se vuelve a preguntar)
     var NC = window.NavegadorCuentas;
     if (!DI || !NC || !NC.debeArrancar(location.search)) return Promise.resolve(null);
-    return NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: ['informes', 'pendientes'], lineaHora: E.lineaHora, conectada: !!yaConectada }).then(recibir, function () { return null; });
+    return NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: ['informes', 'pendientes', 'mesa'], lineaHora: E.lineaHora, conectada: !!yaConectada }).then(recibir, function () { return null; });
   }
   function pintarBorradores() {
     var b = $('borradoresInformes');
@@ -192,7 +194,7 @@
     $('documentosWeb').hidden = false;
     ver(elegido);
     if (!HAY) paraInformes(elegido);   // fila 226
-    if (HAY) window.NavegadorCuentas.guardar({ arranque: { privada: C, curso: elegido, cursoLibre: true, sinResumen: true, quiere: ['informes', 'pendientes'], lineaHora: E.lineaHora },
+    if (HAY) window.NavegadorCuentas.guardar({ arranque: { privada: C, curso: elegido, cursoLibre: true, sinResumen: true, quiere: ['informes', 'pendientes', 'mesa'], lineaHora: E.lineaHora },
       alListo: async function (res) { recibir(res); if (await activar(res)) ver(window.CURSO_VISTO || elegido); } }).catch(function () { /* se queda sin guardar y el aviso lo dice */ });
   }
 

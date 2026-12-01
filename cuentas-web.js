@@ -45,11 +45,21 @@
     if (ok && (quiere.indexOf('listado') !== -1 || quiere.indexOf('ficha') !== -1)) { try { ligero = P.leer('alumnadoLigero_')(curso); } catch (e) { ligero = null; } }
     if (ligero && quiere.indexOf('listado') !== -1) { try { listado = P.leer('listadoWebFilas_')(ligero.alumnos); } catch (e) { listado = null; } }
     /* La ficha de UN alumno (FichaWeb.gs): el mismo registro que deja Google en `_ficha-<curso>-<unidad>.json`. */
+    /* Filas 228 a 230: los PDF que se hacen en el navegador (PendientesWeb.gs, ListadosWeb.gs) leen también las pestañas que dejan las funciones que escriben (`_tutores`, «PLAN B PLANTILLA», el reparto de la mesa…): se ponen DESPUÉS de las cuentas para no tocarlas. */
+    var escrituraPuesta = false;
+    function ponerEscritura() {
+      if (escrituraPuesta) return; escrituraPuesta = true;
+      var esc = entradas.hojasEscritura || {};
+      Object.keys(esc).forEach(function (n) { if (!mundo.libro.hojas[n]) mundo.libro.insertSheet(n); if (!mundo.libro.hojas[n].filas.length) mundo.libro.hojas[n].filas = JSON.parse(JSON.stringify(esc[n])); });
+    }
+    var informeAlumno = null;
     var ficha = null;
     if (ligero && quiere.indexOf('ficha') !== -1 && entradas.clave) {
       try {
         var alumno = ligero.alumnos.filter(function (x) { return x.clave === entradas.clave; })[0];
         if (alumno) ficha = { unidad: alumno.unidad || '', curso: alumno.curso || '', registro: P.leer('fichaWebRegistro_')(alumno, P.leer('webFichaExtra')(curso), P.leer('webHistoricoCursos')(curso), P.leer('fichaWebMaterias_')()) };
+        /* Fila 230: si le corresponden hojas de pendientes, se dejan hechas las de este alumno (ListadosWeb.gs) para que «Preparar» las dibuje al momento, sin pedírselas a Google. */
+        if (ficha && ficha.registro.informes && ficha.registro.informes.length) { try { ponerEscritura(); informeAlumno = P.leer('informeAlumnoWeb_')(alumno.nombre, alumno.unidad); } catch (e) { informeAlumno = { ok: false, motivo: String((e && e.message) || e).slice(0, 200) }; } }
       } catch (e) { ficha = null; }
     }
     /* «Revisión» de la web nueva (RevisionWeb.gs): la lectura `webRevision` (avisos, matrícula, cuadre, cambios para Séneca), las tres tablas del cuadre y la oferta, como los deja Google en `_revision-<curso>.json`. */
@@ -69,13 +79,12 @@
       try { estadisticas = { datos: P.leer('webEstadisticasCurso')(curso), materias: P.leer('webEstadisticasMaterias')(curso) }; } catch (e) { estadisticas = null; }
     }
     /* Fila 226: los informes por unidad de la ESO (InformesWeb.gs), con las columnas, las filas, la leyenda y la huella de cada unidad: lo que dibuja web/pdf-informes.js. Si falla, `error` dice por qué (no se pierde en silencio). */
-    var pendientes = null;   // fila 228: las relaciones de pendientes (PendientesWeb.gs), con las pestañas que dejan las funciones que escriben (`_tutores`, «PLAN B PLANTILLA»…), puestas después de las cuentas para no tocarlas
-    if (ok && quiere.indexOf('pendientes') !== -1) {
-      try {
-        var esc = entradas.hojasEscritura || {};
-        Object.keys(esc).forEach(function (n) { if (!mundo.libro.hojas[n]) mundo.libro.insertSheet(n); if (!mundo.libro.hojas[n].filas.length) mundo.libro.hojas[n].filas = JSON.parse(JSON.stringify(esc[n])); });
-        pendientes = P.leer('pendientesWebModelo_')();
-      } catch (e) { pendientes = { error: String((e && e.message) || e).slice(0, 200), relaciones: { ESO: null, BACH: null } }; }
+    var pendientes = null, listadosMesa = null;
+    if (ok && quiere.indexOf('pendientes') !== -1) {   // fila 228: las relaciones de pendientes y las hojas de «enterado» y de seguimiento
+      try { ponerEscritura(); pendientes = P.leer('pendientesWebModelo_')(); } catch (e) { pendientes = { error: String((e && e.message) || e).slice(0, 200), relaciones: { ESO: null, BACH: null } }; }
+    }
+    if (ok && quiere.indexOf('mesa') !== -1) {   // fila 230: los listados por grupo de la mesa
+      try { ponerEscritura(); listadosMesa = P.leer('listadosMesaWebModelo_')(); } catch (e) { listadosMesa = { error: String((e && e.message) || e).slice(0, 200), listados: [] }; }
     }
     var informes = null, informesBac = null;   // fila 227: los de Bachillerato, con las mismas reglas
     if (ok && quiere.indexOf('informes') !== -1) {
@@ -86,7 +95,7 @@
     var salida = {};
     SALIDAS.forEach(function (n) { salida[n] = mundo.libro.hojas[n] ? mundo.libro.hojas[n].filas : []; });
     var faltan = ENTRADAS.filter(function (n) { return !hojas[n]; });   // las que no se han pasado: la tabla sale como si estuvieran vacías, y la página lo tiene que decir
-    return { ok: ok === true, faltan: faltan, listado: listado, revision: revision, hoy: hoy, estadisticas: estadisticas, informes: informes, informesBac: informesBac, pendientes: pendientes, ficha: ficha, resumen: resumen, version: P.leer('VERSION_BD'), hojas: salida, cuadre: cuadre ? { sinExplicar: cuadre.sinExplicar, personas: cuadre.personas, materias: cuadre.materias, controles: cuadre.controles } : null, ms: Date.now() - t0 };
+    return { ok: ok === true, faltan: faltan, listado: listado, revision: revision, hoy: hoy, estadisticas: estadisticas, informes: informes, informesBac: informesBac, pendientes: pendientes, mesa: listadosMesa, informeAlumno: informeAlumno, ficha: ficha, resumen: resumen, version: P.leer('VERSION_BD'), hojas: salida, cuadre: cuadre ? { sinExplicar: cuadre.sinExplicar, personas: cuadre.personas, materias: cuadre.materias, controles: cuadre.controles } : null, ms: Date.now() - t0 };
   }
 
   G.CuentasWeb = { SALIDAS: SALIDAS, ENTRADAS: ENTRADAS, montar: montar, calcular: calcular };

@@ -143,7 +143,26 @@
     return final(d, sinMembrete);
   }
 
-  var api = { relacion: relacion, hoja: hoja, A4: A4 };
+  /* El listado de un grado de la mesa: una página por grupo (márgenes de 36 y 40 puntos, como el documento de hoy), con su título, el curso escolar y la tabla Alumno/a | REL/AE | Optativa(s) | Etiquetas. */
+  function listado(l, o) {
+    var d = nuevoDoc(o), sinMembrete = false, ML = 40, UT = A4.ancho - 2 * ML;
+    l.paginas.forEach(function (pg, i) {
+      if (i) d.addPage();
+      var y = 36;
+      if (o.membrete && o.membrete.bytes) {
+        try { var p = d.getImageProperties(o.membrete.bytes), w = UT, h = w * (p.height / p.width); if (h > MEMBRETE_ALTO_MAX) { w = w * MEMBRETE_ALTO_MAX / h; h = MEMBRETE_ALTO_MAX; } d.addImage(o.membrete.bytes, formato(o.membrete.mime), ML, y, w, h); y += h + 10; } catch (e) { sinMembrete = true; }
+      } else sinMembrete = true;
+      y += texto(d, pg.titulo, ML, y, UT, 14, 'bold') + 8;
+      y += texto(d, pg.subtitulo, ML, y, UT, 11, 'normal') + 10;
+      if (pg.sinAlumnado) { texto(d, '(Sin alumnado en este grupo.)', ML, y, UT, 11, 'italic'); return; }
+      d.autoTable({ startY: y, margin: { left: ML, right: ML, top: 36, bottom: 36 }, theme: 'grid', head: [pg.cab], body: pg.filas,
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: 4, lineColor: GRIS, lineWidth: 0.75, textColor: 0, valign: 'top' }, headStyles: { fillColor: AZUL, textColor: 0, fontStyle: 'bold' }, columnStyles: { 0: { cellWidth: 200 } } });
+      if (pg.pie) texto(d, pg.pie, ML, (d.lastAutoTable && d.lastAutoTable.finalY || y) + 8, UT, 9, 'italic');
+    });
+    return final(d, sinMembrete);
+  }
+
+  var api = { relacion: relacion, hoja: hoja, listado: listado, A4: A4 };
   raiz.PdfDocumentos = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

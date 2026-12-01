@@ -107,7 +107,8 @@
     /* Instrucción 171: la ficha de un alumno actual se calcula en este ordenador (navegador-cuentas.js) y cambia lo que se ve. */
     if (window.NavegadorCuentas && window.NavegadorCuentas.debeArrancar(BUSQUEDA) && !ANTIGUO) {
       window.NavegadorCuentas.arrancar({ privada: C, curso: CURSO, quiere: ['ficha'], clave: CLAVE, lineaHora: E.lineaHora,
-        usar: function (res, texto) { registro = res.ficha.registro; $('datos').textContent = texto; pintar(); } });
+        usar: function (res, texto) { registro = res.ficha.registro; ctx.informeAlumno = res.informeAlumno || null; ctx.redibujar = pintar; $('datos').textContent = texto; pintar(); } });
+      if (window.PdfCarpeta) window.PdfCarpeta.restaurar().then(null, function () { /* sin la carpeta, la hoja sale sin membrete y lo dice */ });   // fila 230: el membrete de las hojas de un alumno
     }
   }
 

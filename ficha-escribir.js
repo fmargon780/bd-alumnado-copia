@@ -235,6 +235,32 @@
     for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
     return bytes;
   }
+  /* Fila 230: con las cuentas de este ordenador (`ctx.informeAlumno`, de ListadosWeb.gs), la hoja se dibuja aquí con web/pdf-documentos.js: sin pedírsela a la aplicación y sin esperas. El membrete lo da la carpeta «GESTIÓN DE ALUMNADO» si
+     ya está elegida en este navegador (Documentos); si no, la hoja sale igual y lo dice. Las bibliotecas de PDF se cargan al pulsar, no al abrir la ficha. */
+  function cargarScript(src) { return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = src; s.onload = function () { ok(); }; s.onerror = function () { mal(new Error('No ha cargado ' + src + '.')); }; document.head.appendChild(s); }); }
+  function cargarPdf() {
+    if (raiz.PdfDocumentos && raiz.jspdf) return Promise.resolve();
+    return cargarScript('lib/jspdf.umd.min.js').then(function () { return cargarScript('lib/jspdf.plugin.autotable.min.js'); }).then(function () { return cargarScript('pdf-documentos.js'); });
+  }
+  function prepararInformeLocal(a, ctx, informe) {
+    var redibujar = ctx.redibujar || (ctx.escribir && ctx.escribir.redibujar) || function () {};
+    var fallo = function (t) { INFORME = { ocupado: '', texto: t, error: true, url: '', nombre: '' }; redibujar(); };
+    INFORME = { ocupado: informe.clave, texto: '', error: false, url: '', nombre: '' };
+    redibujar();
+    var M = ctx.informeAlumno && ctx.informeAlumno.ok !== false ? ctx.informeAlumno[informe.clave] : null;
+    if (!M) { fallo((ctx.informeAlumno && ctx.informeAlumno.motivo) || 'A este alumno ya no le corresponde ese informe (revisa sus materias pendientes).'); return; }
+    var cargar = ((raiz.FichaEscribir && raiz.FichaEscribir.cargarPdf) || cargarPdf)();
+    cargar.then(function () { return raiz.PdfCarpeta && raiz.PdfCarpeta.hayCarpeta && raiz.PdfCarpeta.hayCarpeta() && raiz.PdfCarpeta.leerMembrete ? raiz.PdfCarpeta.leerMembrete() : null; })
+      .then(function (membrete) {
+        var out = raiz.PdfDocumentos.hoja(M, { membrete: membrete });
+        var url = URL.createObjectURL(new Blob([out.bytes], { type: 'application/pdf' }));
+        INFORME = { ocupado: '', texto: 'Hoja preparada: ' + M.nombre + (out.sinMembrete ? ' (sin el membrete del centro: elige la carpeta «GESTIÓN DE ALUMNADO» en Documentos y vuelve a prepararla)' : ''), error: false, url: url, nombre: M.nombre };
+        var enlace = document.createElement('a');
+        enlace.href = url; enlace.download = M.nombre;
+        document.body.appendChild(enlace); enlace.click(); setTimeout(function () { if (enlace.parentNode) enlace.parentNode.removeChild(enlace); }, 1000);   // el enlace se quita después: algunos navegadores pierden el nombre del fichero si desaparece al momento
+        redibujar();
+      }).then(null, function (e) { fallo('No se ha podido preparar la hoja. ' + ((e && e.message) || '')); });
+  }
   function prepararInforme(a, E, informe) {
     INFORME = { ocupado: informe.clave, texto: '', error: false, url: '', nombre: '' };
     E.redibujar();
@@ -255,19 +281,19 @@
   function informes(a, ctx) {
     var E = ctx.escribir, lista = a.informes || [];
     var filas = lista.map(function (i) {
-      var b = boton(INFORME.ocupado === i.clave ? 'Preparando…' : 'Preparar', 'informe-boton', function () { prepararInforme(a, E, i); });
+      var b = boton(INFORME.ocupado === i.clave ? 'Preparando…' : 'Preparar', 'informe-boton', function () { if (ctx.informeAlumno) prepararInformeLocal(a, ctx, i); else prepararInforme(a, E, i); });
       b.disabled = !!INFORME.ocupado;
       return h('div', 'informe-linea', [h('span', '', i.nombre), ' ', b]);
     });
     var enlace = null;
     if (INFORME.url) { enlace = h('a', '', 'Abrir la hoja'); enlace.href = INFORME.url; enlace.download = INFORME.nombre; enlace.target = '_blank'; enlace.rel = 'noopener'; }
     var estado = h('div', 'informe-estado', [
-      INFORME.ocupado ? B.p('Preparando la hoja… la aplicación la hace en cuanto puede (suele tardar menos de dos minutos).', 'campo') : null,
+      INFORME.ocupado ? B.p(ctx.informeAlumno ? 'Preparando la hoja…' : 'Preparando la hoja… la aplicación la hace en cuanto puede (suele tardar menos de dos minutos).', 'campo') : null,
       !INFORME.ocupado && INFORME.texto ? B.p(INFORME.texto, INFORME.error ? 'informe-error' : 'campo') : null,
       enlace ? B.p([enlace]) : null]);
     return B.recuadro('Informes', (filas.length ? filas : [B.p('No hay informes para este alumno.', 'campo')]).concat([estado]));
   }
 
-  raiz.FichaEscribir = { superponer: superponer, hayPendientes: hayPendientes, claveNotasDe: claveNotasDe, observaciones: observaciones, trayectoriaCorregir: trayectoriaCorregir, neaeCorregir: neaeCorregir, marcas: marcas, informes: informes };
+  raiz.FichaEscribir = { superponer: superponer, hayPendientes: hayPendientes, claveNotasDe: claveNotasDe, observaciones: observaciones, trayectoriaCorregir: trayectoriaCorregir, neaeCorregir: neaeCorregir, marcas: marcas, informes: informes, cargarPdf: cargarPdf };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.FichaEscribir;
 })(typeof window !== 'undefined' ? window : globalThis);

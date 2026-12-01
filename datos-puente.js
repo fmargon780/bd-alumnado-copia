@@ -8,7 +8,7 @@
   'use strict';
   var C = window.CarpetaWeb;
   var INDICE = '_datos-indice.json';
-  var IND = null, GENERAL = null, CURSOS = {}, CONTROL = null;
+  var IND = null, GENERAL = null, CURSOS = {}, CONTROL = null, CAMBIOS = null;   // CAMBIOS: lo guardado en la carpeta de cambios, que manda sobre los ficheros que rehace la aplicación (instrucción 172)
   /* Lo que se puede escribir desde aquí (nombre de la función de hoy -> cuántos argumentos lleva; el servidor lo vuelve a comprobar) y las funciones de la pantalla que lo piden. */
   var ESCRIBE = { webCalendarioGuardar: 2, webCentroGuardar: 1, webEquipoAlta: 1, webEquipoCorregir: 2, webEquipoBaja: 1, webEquipoReenviar: 1, webEquipoMiNombre: 1, webObjetivoGuardar: 4, webAbrirCurso: 1, webCerrarCurso: 2, webPasarAEnMarcha: 1 };
   var UI_ESCRIBE = {};
@@ -223,6 +223,13 @@
     INDICE: INDICE,
     /* Activa la escritura con el control de escritura.js (la aplicación ha preparado las subcarpetas de peticiones). */
     activarEscritura: function (control) { CONTROL = control; },
+    /* Instrucción 172: `lectura()` da lo guardado en la carpeta de cambios; manda sobre las fechas y los datos del centro de los ficheros. */
+    activarCambios: function (lectura) { CAMBIOS = lectura; },
+    /* Lo que necesitan las reglas de fechas y centro para decidir (cursos que hay y cerrados, y el centro de ahora). */
+    contextoCambios: function () {
+      var c = (GENERAL && GENERAL.centro) || {};
+      return { cursos: puente.cursos(), cerrados: (IND && IND.cerrados) || [], cursoVisto: window.CURSO_VISTO, esNuevo: !!c.esNuevo, configActual: c.config || {}, camposFijos: c.delCentroDeDatos || [], carpetaCentroDatos: c.centroDatos || null };
+    },
     escribe: function () { return !!CONTROL; },
     poner: function (indice) {
       IND = indice; CURSOS = {};
@@ -236,6 +243,8 @@
     cargarGeneral: async function () {
       if (GENERAL) return GENERAL;
       try { GENERAL = await C.leerJson(IND.general.fichero); } catch (e) { throw noPreparado('«Datos y configuración»'); }
+      var cc = CAMBIOS && window.CambiosPaginas ? window.CambiosPaginas.centroDe(CAMBIOS()) : null;
+      if (cc && GENERAL.centro) GENERAL.centro = Object.assign({}, GENERAL.centro, { config: Object.assign({}, GENERAL.centro.config, cc), esNuevo: false });
       return GENERAL;
     },
     /* Lo de un curso, y deja las fechas donde la pantalla de hoy las espera. */
@@ -245,6 +254,8 @@
       if (!f) throw noPreparado('el curso ' + curso);
       var x;
       try { x = await C.leerJson(f.fichero); } catch (e) { throw noPreparado('el curso ' + curso); }
+      var cal = CAMBIOS && window.CambiosPaginas ? window.CambiosPaginas.calendarioDe(CAMBIOS(), curso) : null;
+      if (cal) x.calendario = cal;
       CURSOS[curso] = x;
       if (x.calendario) window.MEMORIA_['webCalendarioLeer' + JSON.stringify([curso])] = x.calendario;
       if (x.quienviene) window.MEMORIA_['webQuienViene' + JSON.stringify([curso])] = x.quienviene;

@@ -82,9 +82,22 @@
     var cursos = P.cursos();
     if (!cursos.length) throw new Error('«Datos y configuración» todavía no está preparado.');
     /* Instrucción 139, parte 2: se escribe aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */
-    if (await X.preparar()) {
-      P.activarEscritura(X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
-        alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }));
+    var alEstado = function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; };
+    var viejo = (await X.preparar()) ? X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, alEstado: alEstado }) : null;
+    /* Instrucción 172: las fechas del curso y los datos del centro se guardan como un cambio en la carpeta si existe la subcarpeta `cambios`; el resto (quién entra, cursos, objetivos), por peticiones. */
+    var nuevo = null;
+    if (window.CambiosEntradas && window.CambiosCarpeta.hay && await window.CambiosCarpeta.hay()) {
+      nuevo = window.CambiosEntradas.crear(window.CambiosCarpeta, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, alEstado: alEstado, miCorreo: IND.miCorreo || '',
+        contexto: P.contextoCambios, info: function () { return {}; } }, [window.CambiosPaginas.datos]);
+      await nuevo.cargar();
+      P.activarCambios(nuevo.lectura);
+    }
+    if (nuevo || viejo) {
+      P.activarEscritura({
+        pedir: function (fn, args) { return nuevo && window.CambiosPaginas.datos.funciones[fn] ? nuevo.pedir(fn, args) : viejo ? viejo.pedir(fn, args) : Promise.resolve({ estado: 'fallida', error: 'Esto se cambia en la app de hoy.' }); },
+        entradas: function () { return (viejo ? viejo.entradas() : []).concat(nuevo ? nuevo.entradas() : []); },
+        cargar: function (h) { return viejo ? viejo.cargar(h) : Promise.resolve(); }
+      });
       $('soloMirar').textContent = 'Las fechas, el centro, quién entra, los objetivos y los cursos se cambian aquí; subir ficheros y la contraseña de GitHub, no.';
     }
     try { await P.cargarGeneral(); } catch (e) { window.avisar(e.message, 'error'); }

@@ -73,7 +73,43 @@
     return m;
   }
 
-  var api = { revision: revision, porMirar: porMirar, oferta: oferta, respondidas: respondidas };
+  /* «Datos y configuración»: las fechas del curso y los datos del centro. El resto de la pantalla (quién entra, abrir y cerrar cursos, objetivos) sigue por peticiones. */
+  var DR = raiz.DatosReglas || (typeof require !== 'undefined' ? require('./datos-reglas.js') : null);
+  function tablaCalendario(curso) { return '_calendario_' + String(curso).replace(/[^A-Za-z0-9]/g, '_'); }
+  var datos = {
+    funciones: { webCalendarioGuardar: 1, webCentroGuardar: 1 },
+    convertir: function (funcion, args, ctx) {
+      var ar = args || [], quien = ctx.miCorreo, cuando = iso(ctx.ahora);
+      if (funcion === 'webCalendarioGuardar') {
+        var curso = ar[0] || ctx.cursoVisto;
+        var limpias = DR.calendarioGuardar(curso, (ctx.cursos || []).indexOf(curso) !== -1 || (ctx.cerrados || []).indexOf(curso) !== -1, (ctx.cerrados || []).indexOf(curso) !== -1, ar[1]);
+        var ops = [{ tabla: tablaCalendario(curso), op: 'sustituir', filas: limpias.map(function (f) { return { clave: f.clave + '|' + f.n, valores: { clave: f.clave, n: f.n, desde: f.desde, hasta: f.hasta, quien: quien, cuando: cuando } }; }) }];
+        return { doc: K.nuevo(funcion, quien, ops, ctx.ahora), resultado: DR.calendarioLeer(curso, limpias) };
+      }
+      var v = DR.centroGuardar(ar[0], !!ctx.esNuevo, ctx.configActual, ctx.camposFijos);
+      var filasC = DR.CLAVES.map(function (k) { return { clave: k, valores: { valor: v[k], quien: quien, cuando: cuando } }; });
+      return { doc: K.nuevo(funcion, quien, [{ tabla: T_CENTRO, op: 'sustituir', filas: filasC }], ctx.ahora),
+        resultado: { config: Object.assign({}, v), esNuevo: false, delCentroDeDatos: ctx.camposFijos || [], centroDatos: ctx.carpetaCentroDatos || null } };
+    },
+    entradas: function () { return []; }
+  };
+  var T_CENTRO = '_centro';
+  /* Las fechas de un curso guardadas en la carpeta (como las devuelve el servidor), o null si nadie las ha guardado por aquí. */
+  function calendarioDe(lectura, curso) {
+    var t = lectura && lectura.hay && lectura.tablas && lectura.tablas[tablaCalendario(curso)];
+    if (!t) return null;
+    return DR.calendarioLeer(curso, t.filas.map(function (f) { return { clave: f.valores.clave, n: f.valores.n, desde: f.valores.desde, hasta: f.valores.hasta }; }));
+  }
+  /* Los datos del centro guardados en la carpeta ({ clave: valor }), o null. */
+  function centroDe(lectura) {
+    var t = lectura && lectura.hay && lectura.tablas && lectura.tablas[T_CENTRO];
+    if (!t || !t.filas.length) return null;
+    var c = {};
+    t.filas.forEach(function (f) { c[f.clave] = String((f.valores || {}).valor == null ? '' : f.valores.valor); });
+    return c;
+  }
+
+  var api = { revision: revision, porMirar: porMirar, datos: datos, oferta: oferta, respondidas: respondidas, calendarioDe: calendarioDe, centroDe: centroDe };
   raiz.CambiosPaginas = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

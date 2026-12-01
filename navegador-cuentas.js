@@ -76,8 +76,8 @@
     try {
       var res = await G.CuentasCarga.cargar({ centro: C, privada: o.privada, datosCentro: { nombre: '', codigo: '' }, quiere: o.quiere, clave: o.clave });
       if (!res.ok || o.quiere.some(function (q) { return !res[q]; })) throw new Error('Las cuentas no han terminado bien.');
-      if (o.curso !== res.curso) throw new Error('Este curso no se calcula aquí: se ven los datos de la última puesta al día.');
-      o.usar(res, o.lineaHora(res.hora).replace(/^Datos/, 'Datos de Séneca'));
+      if (!o.cursoLibre && o.curso !== res.curso) throw new Error('Este curso no se calcula aquí: se ven los datos de la última puesta al día.');
+      if (o.usar) o.usar(res, o.lineaHora(res.hora).replace(/^Datos/, 'Datos de Séneca'));
       var ms = Math.round(tPrograma + performance.now() - T_TODO);
       var versionPie = $('version');
       if (versionPie) versionPie.textContent += ' · cuentas aquí ' + ms + ' ms';   // la medida, sin molestar
@@ -88,7 +88,7 @@
       if (ms > 3000) avisos.push('ha tardado más de 3 segundos (' + Math.round(ms / 100) / 10 + ' s)');
       estado(avisos.length ? 'Datos de Séneca al momento, pero ' + avisos.join(' y ') + ': puede que algo no coincida con lo de siempre.' : 'Datos de Séneca al momento (' + ms + ' ms).', false, avisos.length > 0);
       /* Solo cifras, para que Google compare (comprobación `navegador-cuentas-igual`). Si no se puede escribir, no pasa nada. */
-      try { await o.privada.escribirJson('_navegador-cuentas.json', { formato: 1, hora: new Date().toISOString(), version: res.version, curso: res.curso, horaSeneca: res.hora, sinExpedientes: res.sinExpedientes, faltan: res.faltan, ms: ms, resumen: res.resumen }); } catch (e) { /* sin él, la comprobación espera */ }
+      if (!o.sinResumen) try { await o.privada.escribirJson('_navegador-cuentas.json', { formato: 1, hora: new Date().toISOString(), version: res.version, curso: res.curso, horaSeneca: res.hora, sinExpedientes: res.sinExpedientes, faltan: res.faltan, ms: ms, resumen: res.resumen }); } catch (e) { /* sin él, la comprobación espera */ }
       return res;
     } catch (e) { fallo(e); }   // se queda lo de siempre, y la página dice por qué
   }

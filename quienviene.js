@@ -87,6 +87,24 @@
     window.cargarQuienViene();
   }
 
+  /* Instrucción 172, tramo 3b: si existe la subcarpeta `cambios` y hay carpeta CENTRO DE DATOS, lo que se escribe se guarda como un fichero por cambio y lo que se ve lo calcula la función real de Google aquí mismo (web/cambios-ejecutar.js). Si algo falla o no hay carpeta, se queda como estaba. */
+  async function viaNavegador(curso) {
+    var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
+    if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
+    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    if (!res || !res.entradas) return false;
+    var funciones = {};
+    P.funcionesQueEscriben().forEach(function (f) { if (f !== 'webNotaBorrar') funciones[f] = 1; });   // las notas van por la ficha
+    var correo = IND.miCorreo || '', ent = res.entradas;
+    var control = window.CambiosEntradas.crear(K, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: correo,
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } },
+      [window.CambiosEjecutar.adaptador(funciones, function () { return { entradas: ent, conTabla: true }; })]);
+    await control.cargar();
+    P.activarEscritura(control);
+    P.usarEjecutor(function (c) { return window.CambiosEjecutar.leer({ entradas: ent, lectura: control.lectura(), funcion: 'webQuienViene', args: [c], correo: correo, conTabla: true }); });
+    return true;
+  }
+
   async function cargar() {
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('«Quién viene» todavía no está preparado: la aplicación lo deja hecho en su vuelta de cada hora.'); }
     P.poner(IND);
@@ -101,6 +119,7 @@
     if (!cursos.length) throw new Error('«Quién viene» todavía no está preparado.');
     var prep = (IND.abiertos || []).filter(function (c) { return c.estado === 'En preparación' && P.ficheros()[c.curso]; })[0];
     var elegido = prep ? prep.curso : (cursos.indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : cursos[0]);
+    try { if (await viaNavegador(elegido)) { window.ESTADO.miPapel = { rol: 'admin' }; $('paraCambiar').textContent = 'Para cambiar lo que no se puede aquí:'; } } catch (e) { /* se queda como estaba */ }
     window.VISTA_QUIENVIENE = ENTRADA_VISTA || (prep ? 'resolucion' : 'listaEspera');
     if (IND.urlApp) $('enlaceApp').href = IND.urlApp;
     var sel = $('selCurso');

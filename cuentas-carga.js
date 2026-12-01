@@ -62,6 +62,8 @@
     var r = G.CuentasWeb.calcular({ carpetas: carpetas, hojas: entradas.hojas, notas: entradas.notas, centro: o.datosCentro, quiere: o.quiere, clave: o.clave, curso: indice.cursoActual || undefined });
     r.curso = indice.cursoActual || '26-27';
     r.hora = C.horaDeLosDatos(indice, usadas);
+    /* Lo que necesita web/cambios-ejecutar.js para correr funciones de Google en esta página: los ficheros de Séneca ya leídos y las pestañas (las de las cuentas y las de las funciones que escriben). Solo en la memoria de la página. */
+    r.entradas = { carpetas: carpetas, centro: o.datosCentro, hojas: Object.assign({}, entradas.hojas, entradas.hojasEscritura), notas: entradas.notas };
     r.hojasEscritura = entradas.hojasEscritura;   // las pestañas de las funciones que escriben (web/cambios-ejecutar.js): no entran en las cuentas
     r.ficheros = ficheros.length;
     r.sinExpedientes = !hayExpedientes;

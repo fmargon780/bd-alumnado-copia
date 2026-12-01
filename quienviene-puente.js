@@ -13,6 +13,8 @@
   var ESCRIBE = { webContactoGuardar: 4, webEsperaGuardar: 3, webNotaBorrar: 1, webObjetivoGuardar: 4, webOtroCursoDeshacer: 2, webOtroCursoMismo: 4, webOtroCursoRevisado: 3, webPlanificacionDeshacerFalta: 3, webPlanificacionGuardarFalta: 4,
     webPlanificacionQuitarRevisado: 2, webPlanificacionRevisado: 3, webProvisionalDeshacerEmparejar: 2, webProvisionalEmparejar: 3, webQuienVieneDeshacerNoViene: 2, webQuienVieneIncluirNoEsperado: 4, webQuienVieneMarcarNoViene: 4,
     webRepiteMarcar: 2, webRepiteQuitar: 2, webResolucionAnadir: 2, webResolucionDeshacerEmparejar: 2, webResolucionEmparejar: 3, webResolucionQuitar: 2, webSobreDeshacerEmparejar: 2, webSobreEmparejar: 3, webSobreMarcarProblema: 3, webSobreQuitarProblema: 2 };
+  /* Instrucción 172, tramo 3b: con la subcarpeta `cambios`, lo que da `webQuienViene` ya no es el fichero de Google sino el resultado de la función real, ejecutada en esta página (web/cambios-ejecutar.js) con lo guardado en `cambios`. */
+  var EJECUTOR = null;
   var UI_ESCRIBE = {};
   ['alternarProblemaSobre_', 'borrarContactoLlamar_', 'borrarLlamadaEspera_', 'corregirProblemaSobre_', 'deshacerEmparejarProvisional_', 'deshacerEmparejarResolucion_', 'deshacerEmparejarSobre_', 'deshacerNingunoProvisional_', 'deshacerNingunoResolucion_',
     'deshacerNingunoSobre_', 'deshacerNoVieneLlamar_', 'deshacerNoVieneQuienViene_', 'deshacerOtroCurso_', 'deshacerRepitera_', 'editarObjetivo_', 'elegirEsperadoProvisional_', 'elegirEsperadoSobre_', 'elegirSolicitudResolucion_', 'esElMismoOtroCurso_',
@@ -211,11 +213,19 @@
       if (!f) throw noPreparado('el curso ' + curso);
       var x;
       try { x = await C.leerJson(f.fichero); } catch (e) { throw noPreparado('el curso ' + curso); }
+      if (EJECUTOR) {
+        var r = EJECUTOR(curso);
+        if (!r.ok) throw new Error(r.error || 'No he podido calcular «Quién viene» en este ordenador.');
+        x.qv = JSON.parse(JSON.stringify(r.resultado));
+      }
       window.MEMORIA_['webQuienViene' + JSON.stringify([curso])] = x.qv;
       if (x.calendario) window.MEMORIA_['webCalendarioLeer' + JSON.stringify([curso])] = x.calendario;
       return x;
     },
     activarEscritura: function (control) { CONTROL = control; },
+    /* `f(curso)` devuelve { ok, resultado, error }: lo que da CambiosEjecutar.leer. Con él, cargar un curso calcula `webQuienViene` aquí. */
+    usarEjecutor: function (f) { EJECUTOR = f; },
+    funcionesQueEscriben: function () { return Object.keys(ESCRIBE); },
     escribe: function () { return !!CONTROL; },
     /* Vuelve a leer el fichero de un curso (la aplicación lo rehace antes de contestar una escritura) y lo deja en la memoria, sin repintar. */
     recargarCurso: async function (curso) {

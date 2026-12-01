@@ -10,7 +10,7 @@
   var INDICE = '_datos-indice.json';
   var IND = null, GENERAL = null, CURSOS = {}, CONTROL = null, CAMBIOS = null;   // CAMBIOS: lo guardado en la carpeta de cambios, que manda sobre los ficheros que rehace la aplicación (instrucción 172)
   /* Lo que se puede escribir desde aquí (nombre de la función de hoy -> cuántos argumentos lleva; el servidor lo vuelve a comprobar) y las funciones de la pantalla que lo piden. */
-  var ESCRIBE = { webCalendarioGuardar: 2, webCentroGuardar: 1, webEquipoAlta: 1, webEquipoCorregir: 2, webEquipoBaja: 1, webEquipoReenviar: 1, webEquipoMiNombre: 1, webObjetivoGuardar: 4, webAbrirCurso: 1, webCerrarCurso: 2, webPasarAEnMarcha: 1 };
+  var ESCRIBE = { webCalendarioGuardar: 2, webCentroGuardar: 1, webEquipoAlta: 1, webEquipoCorregir: 2, webEquipoBaja: 1, webEquipoReenviar: 1, webEquipoMiNombre: 1, webObjetivoGuardar: 4, webAbrirCurso: 1, webCerrarCurso: 2, webPasarAEnMarcha: 1, webTraerVersionAhora: 0 };
   var UI_ESCRIBE = {};
   ['guardarCentro_', 'guardarCalendario_', 'editarObjetivo_', 'equipoNuevo_', 'equipoMiNombre_', 'equipoGuardar_', 'equipoCancelar_', 'equipoCorregir_', 'equipoReenviar_', 'equipoBaja_', 'equipoCargoCambia_', 'cerrarCurso', 'abrirCurso', 'pasarAEnMarcha'].forEach(function (n) { UI_ESCRIBE[n] = true; });
   var CAMPOS = '[id^="centro_"], [id^="equipo"], .cal-desde, .cal-hasta';   // los campos de los formularios que se pueden guardar
@@ -101,6 +101,7 @@
       }
       case 'webCambiosLista': return dato(GENERAL && GENERAL.cambios, 'la lista de cambios');
       case 'webComprobacionesEstado': return dato(GENERAL && GENERAL.comprobaciones, 'las comprobaciones');
+      case 'webTraerVersionEstado': return dato(GENERAL && GENERAL.traerVersion, 'la versión de la app');   // instrucción 197: cómo acabó el último intento de traer la versión nueva
       case 'webPortada': return dato(c.portada, 'el estado de la app');
       case 'webDescargasEstado': return dato(c.descargas, 'la lista de ficheros');
       case 'webCalendarioLeer': return dato(c.calendario, 'las fechas del curso');
@@ -231,6 +232,7 @@
       return { cursos: puente.cursos(), cerrados: (IND && IND.cerrados) || [], cursoVisto: window.CURSO_VISTO, esNuevo: !!c.esNuevo, configActual: c.config || {}, camposFijos: c.delCentroDeDatos || [], carpetaCentroDatos: c.centroDatos || null };
     },
     escribe: function () { return !!CONTROL; },
+    recargar: recargar,
     poner: function (indice) {
       IND = indice; CURSOS = {};
       window.ESTADO.abiertos = indice.abiertos || []; window.ESTADO.cerrados = indice.cerrados || []; window.ESTADO.proximo = indice.proximo || ''; window.ESTADO.centro.nombre = indice.centro || '';

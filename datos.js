@@ -56,6 +56,7 @@
     if (ZONA[paso] === 'tab-datos') window.cargarDatosYConfiguracion_();
     else if (ZONA[paso] === 'tab-descargas') window.cargarDescargas();
     else window.cargarPortada();
+    if (paso === 'estado') pintarTraerVersion();
     medir();
   }
 
@@ -67,6 +68,44 @@
     else P.soloEnLaApp();
   };
   window.irATareaPaso_ = window.irAPaso_;
+
+  /* Instrucción 197: «Traer la versión nueva ahora», en «Cómo está la app». Solo lo ve quien gestiona y solo si la escritura está activada; pide la función de Google por el camino de las peticiones (webTraerVersionAhora) y la
+     frase dice cómo acabó el último intento (`traerVersion` del fichero general, lo deja la aplicación). Tras pulsarlo mira cada 30 segundos, como mucho 20 veces, hasta que hay resultado. */
+  var TRAER_VECES = 0, TRAER_PLAZO = null;
+  function horaMadrid(iso) { var d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }); }
+  function fraseTraerVersion(t) {
+    if (!t) return '';
+    if (t.pedida && (!t.intento || t.intento.hora < t.pedida)) return 'Pedido a las ' + horaMadrid(t.pedida) + '. La versión nueva se pondrá en un par de minutos.';
+    return t.intento ? t.intento.frase + ' (' + horaMadrid(t.intento.hora) + ').' : '';
+  }
+  async function pintarTraerVersion() {
+    var admin = false, t = null;
+    try { var e = await window.llamar('webEquipoLeer'); admin = !!(e && e.gestores && e.gestores.some(function (g) { return g.esElMismo; })); } catch (x) { admin = false; }
+    try { t = await window.llamar('webTraerVersionEstado'); } catch (x) { t = null; }
+    $('tarjetaTraerVersion').classList.toggle('oculto', !(admin && P.escribe()));
+    if (!$('botonTraerVersion').disabled) $('fraseTraerVersion').textContent = fraseTraerVersion(t);
+    return t;
+  }
+  function seguirTraerVersion() {
+    TRAER_VECES = 0; clearInterval(TRAER_PLAZO);
+    TRAER_PLAZO = setInterval(async function () {
+      TRAER_VECES++;
+      try { await P.recargar(); } catch (x) { /* la próxima vez */ }
+      var t = await pintarTraerVersion();
+      if (TRAER_VECES >= 20 || (t && t.intento && (!t.pedida || t.intento.hora >= t.pedida))) clearInterval(TRAER_PLAZO);
+    }, 30000);
+  }
+  $('botonTraerVersion').addEventListener('click', async function () {
+    var b = $('botonTraerVersion');
+    b.disabled = true;
+    $('fraseTraerVersion').textContent = 'Pidiéndolo…';
+    try {
+      var r = await window.llamar('webTraerVersionAhora');
+      $('fraseTraerVersion').textContent = (r && r.mensaje) || '';
+      if (r && r.ok) seguirTraerVersion();
+    } catch (x) { $('fraseTraerVersion').textContent = 'No ha salido bien: ' + window.mensajeDeError(x); }
+    b.disabled = false;
+  });
 
   async function ver(curso) {
     window.CURSO_VISTO = curso;

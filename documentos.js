@@ -124,7 +124,7 @@
   }
 
   /* Fila 226: los informes de la ESO se hacen aquí. Los datos de cada unidad los dan las cuentas del navegador (`informes`); la pantalla se repinta cuando llegan o cuando termina una tanda. */
-  function recibir(res) { if (DI && DI.poner && res && res.informes) { DI.poner(res.informes, res.curso); pintarBorradores(); } return res; }
+  function recibir(res) { if (DI && DI.poner && res && res.informes) { DI.poner(res.informes, res.curso, 'informesEso'); if (res.informesBac) DI.poner(res.informesBac, res.curso, 'informesBac'); pintarBorradores(); } return res; }
   function repintar() {
     pintarBorradores();
     if (window.CURSO_VISTO && typeof window.cargarDocumentos === 'function') { window.olvidarLecturas_(['webDocumentosEstado']); window.DOCUMENTOS_ = null; window.cargarDocumentos(); }

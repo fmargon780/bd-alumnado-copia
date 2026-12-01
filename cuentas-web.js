@@ -69,13 +69,16 @@
       try { estadisticas = { datos: P.leer('webEstadisticasCurso')(curso), materias: P.leer('webEstadisticasMaterias')(curso) }; } catch (e) { estadisticas = null; }
     }
     /* Fila 226: los informes por unidad de la ESO (InformesWeb.gs), con las columnas, las filas, la leyenda y la huella de cada unidad: lo que dibuja web/pdf-informes.js. Si falla, `error` dice por qué (no se pierde en silencio). */
-    var informes = null;
-    if (ok && quiere.indexOf('informes') !== -1) { try { informes = P.leer('informesWebUnidades_')('ESO'); } catch (e) { informes = { etapa: 'ESO', unidades: [], error: String((e && e.message) || e).slice(0, 200) }; } }
+    var informes = null, informesBac = null;   // fila 227: los de Bachillerato, con las mismas reglas
+    if (ok && quiere.indexOf('informes') !== -1) {
+      try { informes = P.leer('informesWebUnidades_')('ESO'); } catch (e) { informes = { etapa: 'ESO', unidades: [], error: String((e && e.message) || e).slice(0, 200) }; }
+      try { informesBac = P.leer('informesWebUnidades_')('BACH'); } catch (e) { informesBac = { etapa: 'BACH', unidades: [], error: String((e && e.message) || e).slice(0, 200) }; }
+    }
     var resumen = ok ? P.leer('cuentasResumen_')(mundo.libro, cuadre) : null;   // solo cifras: lo que la web deja en `_navegador-cuentas.json` para que Google lo compare con el suyo
     var salida = {};
     SALIDAS.forEach(function (n) { salida[n] = mundo.libro.hojas[n] ? mundo.libro.hojas[n].filas : []; });
     var faltan = ENTRADAS.filter(function (n) { return !hojas[n]; });   // las que no se han pasado: la tabla sale como si estuvieran vacías, y la página lo tiene que decir
-    return { ok: ok === true, faltan: faltan, listado: listado, revision: revision, hoy: hoy, estadisticas: estadisticas, informes: informes, ficha: ficha, resumen: resumen, version: P.leer('VERSION_BD'), hojas: salida, cuadre: cuadre ? { sinExplicar: cuadre.sinExplicar, personas: cuadre.personas, materias: cuadre.materias, controles: cuadre.controles } : null, ms: Date.now() - t0 };
+    return { ok: ok === true, faltan: faltan, listado: listado, revision: revision, hoy: hoy, estadisticas: estadisticas, informes: informes, informesBac: informesBac, ficha: ficha, resumen: resumen, version: P.leer('VERSION_BD'), hojas: salida, cuadre: cuadre ? { sinExplicar: cuadre.sinExplicar, personas: cuadre.personas, materias: cuadre.materias, controles: cuadre.controles } : null, ms: Date.now() - t0 };
   }
 
   G.CuentasWeb = { SALIDAS: SALIDAS, ENTRADAS: ENTRADAS, montar: montar, calcular: calcular };

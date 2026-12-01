@@ -6,7 +6,7 @@
   'use strict';
   var C = window.CarpetaWeb;
   var INDICE = '_estadisticas-indice.json';
-  var IND = null, FICHEROS = {}, CONTROL = null, SUSTITUIDOS = {};   // SUSTITUIDOS: lo calculado en este ordenador (instrucción 171), que manda sobre el fichero
+  var IND = null, FICHEROS = {}, CONTROL = null, EJECUTOR = null, SUSTITUIDOS = {};   // SUSTITUIDOS: lo calculado en este ordenador (instrucción 171), que manda sobre el fichero
   var ESCRIBE = { webEstadisticasGuardar: 3, webEstadisticasBorrar: 1 };   // función de hoy -> cuántos argumentos lleva (el servidor lo vuelve a comprobar)
 
   window.CURSO_VISTO = '';
@@ -50,7 +50,9 @@
       while (enviados.length < ESCRIBE[fn]) enviados.push(null);
       var e = await CONTROL.pedir(fn, enviados);
       if (e.estado !== 'hecha') throw new Error(e.error || 'No se ha podido guardar.');
-      try { puente.poner(await C.leerJson(INDICE)); } catch (x) { /* se queda la lista de antes */ }
+      /* Instrucción 172, tramo 3b: con la subcarpeta `cambios`, la lista de consultas la da la función real de Google aquí mismo (con lo guardado encima); si no, se vuelve a leer el índice que rehace la aplicación. */
+      if (EJECUTOR) { try { var l = EJECUTOR(cu); if (l) IND.consultas = l; } catch (x) { /* se queda la lista de antes */ } }
+      else try { puente.poner(await C.leerJson(INDICE)); } catch (x) { /* se queda la lista de antes */ }
       return JSON.parse(JSON.stringify(e.resultado === undefined ? null : e.resultado));
     }
     if (fn === 'webEstadisticasDatos') {
@@ -74,6 +76,10 @@
     INDICE: INDICE,
     poner: function (indice) { IND = indice; FICHEROS = indice.ficheros || {}; window.ESTADO.centro.nombre = indice.centro || ''; window.MI_CORREO = indice.miCorreo || ''; },
     /* Activa la escritura con el control de escritura.js (la aplicación ha preparado las subcarpetas de peticiones): aparecen «Guardar como…» y «Borrar». */
+    /* `f(curso)` devuelve la lista de consultas (lo que da CambiosEjecutar.leer con `webEstadisticasConsultas`), o null si no se pudo. Con él, guardar y borrar vuelven a leer la lista aquí. */
+    usarEjecutor: function (f) { EJECUTOR = f; },
+    /* La lista de consultas con lo guardado en `cambios`, sin repintar. */
+    ponerConsultas: function (lista) { if (IND && lista) IND.consultas = lista; },
     activarEscritura: function (control) { CONTROL = control; window.ESTADO.miPapel = { rol: 'admin' }; document.body.classList.add('escribe'); },
     /* Lo calculado en este ordenador para un dato (`datos|<curso>`, `materias|<curso>`): desde ahora se sirve en vez del fichero de Google. */
     sustituir: function (clave, valor) { SUSTITUIDOS[clave] = valor; },

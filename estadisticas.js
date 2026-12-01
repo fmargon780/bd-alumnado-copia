@@ -84,7 +84,32 @@
           var EST = window.EST_; EST.datos = null; EST.curso = ''; EST.materias = {}; EST.cargados = {};
           window.CURSO_VISTO = res.curso;
           window.cargarEstadisticas();
-        } });
+        } }).then(function (res) { return res && res.entradas ? viaNavegador(res.entradas, res.curso) : null; }).catch(function () { /* se queda como estaba */ });
+    }
+  }
+
+  /* Instrucción 172, tramo 3b: si existe la subcarpeta `cambios` (y ya hay carpeta CENTRO DE DATOS), guardar y borrar una consulta se guarda como un fichero por cambio y la lista de consultas la da la función real de Google aquí mismo
+     (web/cambios-ejecutar.js). Si no hay subcarpeta o algo falla, queda como estaba (peticiones o el enlace a la app de hoy). */
+  async function viaNavegador(ent, curso) {
+    var K = window.CambiosCarpeta;
+    if (!(window.CambiosEntradas && window.CambiosEjecutar && K && K.hay && await K.hay())) return;
+    var correo = (P.indice() && P.indice().miCorreo) || '', ESC = { webEstadisticasGuardar: 1, webEstadisticasBorrar: 1 };
+    var control = window.CambiosEntradas.crear(K, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: correo,
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } },
+      [window.CambiosEjecutar.adaptador(ESC, function () { return { entradas: ent }; })]);
+    await control.cargar();
+    var consultas = function (cu) {
+      var r = window.CambiosEjecutar.leer({ entradas: ent, lectura: control.lectura(), funcion: 'webEstadisticasConsultas', args: [cu || curso], correo: correo });
+      return r.ok && r.resultado ? JSON.parse(JSON.stringify(r.resultado.consultas || [])) : null;
+    };
+    P.usarEjecutor(consultas);
+    P.activarEscritura(control);
+    $('paraCambiar').textContent = 'Las consultas se guardan y se borran aquí; para lo demás:';
+    var lista = consultas(curso);
+    if (lista) {   // lo que ya había guardado en la carpeta, encima de la lista de Google
+      P.ponerConsultas(lista);
+      var EST = window.EST_; EST.datos = null; EST.curso = ''; EST.materias = {}; EST.cargados = {};
+      window.cargarEstadisticas();
     }
   }
 

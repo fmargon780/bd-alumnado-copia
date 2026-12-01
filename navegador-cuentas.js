@@ -26,7 +26,11 @@
       document.head.appendChild(s);
     });
   }
-  async function cargarPrograma() { for (var i = 0; i < PROGRAMA.length; i++) await cargarScript(PROGRAMA[i]); }
+  var programaCargado = null;   // se carga una sola vez: volver a ejecutar los ficheros haría olvidar la carpeta CENTRO DE DATOS ya elegida
+  function cargarPrograma() {
+    if (!programaCargado) programaCargado = (async function () { for (var i = 0; i < PROGRAMA.length; i++) await cargarScript(PROGRAMA[i]); })().catch(function (e) { programaCargado = null; throw e; });
+    return programaCargado;
+  }
   /* El recuadro solo se ve cuando hay algo que decir o que pulsar; si no, las cuentas se hacen sin ruido. El texto se pone siempre. */
   function estado(texto, error, ver, tecnico) {
     var e = $('estadoCuentas'); e.textContent = texto || ''; e.className = 'suave' + (error ? ' estado-error' : ''); e.hidden = !texto; $('cuentasNavegador').hidden = !ver;
@@ -58,7 +62,7 @@
     tPrograma = performance.now() - tPrograma;   // bajar y preparar el programa de las cuentas
     var C = G.CentroDatosWeb;
     var r = await C.recordada();
-    if (r.estado !== 'abierta') {
+    if (r.estado !== 'abierta' && !o.conectada) {   // `conectada`: la carpeta se acaba de elegir (guardar, abajo) y se usa tal cual
       estado('Para ver los datos de Séneca al momento, elige una vez la carpeta CENTRO DE DATOS. Mientras tanto ves los de la última puesta al día.', false, true);
       $('elegirCentro').hidden = false; $('ahoraNo').hidden = false;
       $('elegirCentro').textContent = r.estado === 'permiso' ? 'Dar permiso a la carpeta CENTRO DE DATOS' : 'Elegir la carpeta CENTRO DE DATOS';
@@ -93,5 +97,49 @@
     } catch (e) { fallo(e); }   // se queda lo de siempre, y la página dice por qué
   }
 
-  G.NavegadorCuentas = { arrancar: arrancar, debeArrancar: debeArrancar, PROGRAMA: PROGRAMA, activado: function () { return ACTIVADO; } };
+  /* docs/217, parte 2: cuando la web ya guarda en la carpeta de cambios (existe la subcarpeta `cambios`), «Quién viene», la mesa, «Estadísticas», «Documentos» y «Tránsito» se ven siempre, pero para guardar hace falta la carpeta CENTRO DE DATOS elegida en este
+     navegador. Sin ella, los botones que guardan se ven y no hacen nada: al pulsar uno sale este aviso (no un error). Al elegir la carpeta, la pantalla se puede usar como siempre, sin recargar. Aquí no hay «Ahora no»: lo que se enseña es solo para mirar. */
+  var TEXTO_GUARDAR = 'Para guardar aquí, elige una vez la carpeta CENTRO DE DATOS.';
+  var TEXTO_SIN_NAVEGADOR = 'Para guardar aquí hace falta Chrome en un ordenador con acceso a la carpeta CENTRO DE DATOS. Mientras tanto solo se puede mirar.';
+  var guardando = false;   // una sola espera de carpeta a la vez
+  function avisarGuardar() {
+    var ok = typeof G.showDirectoryPicker === 'function';
+    estado(ok ? TEXTO_GUARDAR : TEXTO_SIN_NAVEGADOR, false, true);
+    var b = $('elegirCentro'), n = $('ahoraNo');
+    if (n) n.hidden = true;
+    if (b) b.hidden = !ok || !guardando;
+    return TEXTO_GUARDAR;
+  }
+  /* Un control que bloquea lo que se guardaría por cambios (`funciones`: { nombre: 1 }; null = todo) y deja pasar el resto a `otro` (el de peticiones, o null). Tiene la forma de los controles de escritura: entradas(), pedir(), cargar(). */
+  function bloquear(otro, funciones) {
+    return {
+      entradas: function () { return otro ? otro.entradas() : []; },
+      cargar: function (d) { return otro ? otro.cargar(d) : Promise.resolve(); },
+      lectura: function () { return otro && otro.lectura ? otro.lectura() : { hay: false }; },
+      pedir: function (fn, args) {
+        if (otro && funciones && !funciones[fn]) return otro.pedir(fn, args);
+        avisarGuardar();
+        return Promise.resolve({ id: 'sin-carpeta', funcion: fn, args: args, estado: 'fallida', resultado: null, aplicada: '', error: TEXTO_GUARDAR });
+      }
+    };
+  }
+  /* `o`: { arranque (las opciones de `arrancar`), alListo(res) (cuando hay carpeta y las cuentas están hechas: activa el guardado) }. No espera a nadie: la pantalla ya está pintada. */
+  async function guardar(o) {
+    guardando = false;
+    if (typeof G.showDirectoryPicker !== 'function') { avisarGuardar(); return; }
+    try { await cargarPrograma(); } catch (e) { fallo(e); return; }
+    var C = G.CentroDatosWeb, r = await C.recordada();
+    async function seguir(conectada) { var res = await arrancar(conectada ? Object.assign({}, o.arranque, { conectada: true }) : o.arranque); if (res && res.entradas) { estado('', false, false); await o.alListo(res); } }
+    if (r.estado === 'abierta') { await seguir(); return; }
+    guardando = true;
+    avisarGuardar();
+    $('elegirCentro').textContent = r.estado === 'permiso' ? 'Dar permiso a la carpeta CENTRO DE DATOS' : 'Elegir la carpeta CENTRO DE DATOS';
+    $('elegirCentro').onclick = async function () {
+      if (!(await C.conectar(r))) { estado('Esa carpeta no es la del Centro de datos. Prueba otra vez.', true, true); $('elegirCentro').hidden = false; return; }
+      $('elegirCentro').hidden = true; guardando = false;
+      await seguir(true);
+    };
+  }
+
+  G.NavegadorCuentas = { arrancar: arrancar, debeArrancar: debeArrancar, guardar: guardar, bloquear: bloquear, avisarGuardar: avisarGuardar, TEXTO_GUARDAR: TEXTO_GUARDAR, PROGRAMA: PROGRAMA, activado: function () { return ACTIVADO; } };
 })();

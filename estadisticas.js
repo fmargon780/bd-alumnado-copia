@@ -53,14 +53,24 @@
     window.cargarEstadisticas();
   }
 
+  /* docs/217, parte 2: ¿existe ya la subcarpeta `cambios`? Entonces esta pantalla guarda solo por cambios, y para eso hace falta la carpeta CENTRO DE DATOS elegida en este navegador. */
+  async function hayCambios() {
+    var K = window.CambiosCarpeta;
+    try { return !!(window.CambiosEntradas && window.CambiosEjecutar && window.NavegadorCuentas && K && K.hay && await K.hay()); } catch (e) { return false; }
+  }
+
   async function cargar() {
     var ind;
     try { ind = await C.leerJson(P.INDICE); } catch (e) { throw new Error('«Estadísticas» todavía no está preparado: la aplicación lo deja hecho en su vuelta de cada hora.'); }
     P.poner(ind);
     /* Instrucción 139, parte 5: se guarda y se borra aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */
-    if (await X.preparar()) {
-      P.activarEscritura(X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
-        alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }));
+    var ctrl = (await X.preparar()) ? X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }) : null;
+    var HAY = await hayCambios();
+    /* docs/217, parte 2: con `cambios` y sin la carpeta CENTRO DE DATOS, se ve pero no se guarda (los botones no hacen nada y salen el aviso y el botón de elegirla). */
+    if (HAY) ctrl = window.NavegadorCuentas.bloquear(ctrl, null);
+    if (ctrl) {
+      P.activarEscritura(ctrl);
       $('paraCambiar').textContent = 'Las consultas se guardan y se borran aquí; para lo demás:';
     }
     var cursos = (ind.abiertos || []).map(function (c) { return c.curso; }).filter(function (c) { return (ind.ficheros || {})['datos|' + c]; });
@@ -76,15 +86,17 @@
     $('estadisticas').hidden = false;
     ver(elegido, ind);
     /* Instrucción 171: los datos del curso en marcha se calculan en este ordenador (navegador-cuentas.js) y se sirven en vez de los de Google. */
-    if (window.NavegadorCuentas && window.NavegadorCuentas.debeArrancar(BUSQUEDA)) {
-      window.NavegadorCuentas.arrancar({ privada: C, curso: elegido, quiere: ['estadisticas'], lineaHora: E.lineaHora,
-        usar: function (res, texto) {
-          P.sustituir('datos|' + res.curso, res.estadisticas.datos); P.sustituir('materias|' + res.curso, res.estadisticas.materias);
-          $('datos').textContent = texto;
-          var EST = window.EST_; EST.datos = null; EST.curso = ''; EST.materias = {}; EST.cargados = {};
-          window.CURSO_VISTO = res.curso;
-          window.cargarEstadisticas();
-        } }).then(function (res) { return res && res.entradas ? viaNavegador(res.entradas, res.curso) : null; }).catch(function () { /* se queda como estaba */ });
+    var opcionesCuentas = { privada: C, curso: elegido, quiere: ['estadisticas'], lineaHora: E.lineaHora,
+      usar: function (res, texto) {
+        P.sustituir('datos|' + res.curso, res.estadisticas.datos); P.sustituir('materias|' + res.curso, res.estadisticas.materias);
+        $('datos').textContent = texto;
+        var EST = window.EST_; EST.datos = null; EST.curso = ''; EST.materias = {}; EST.cargados = {};
+        window.CURSO_VISTO = res.curso;
+        window.cargarEstadisticas();
+      } };
+    if (HAY) window.NavegadorCuentas.guardar({ arranque: opcionesCuentas, alListo: function (res) { return res.entradas ? viaNavegador(res.entradas, res.curso) : null; } }).catch(function () { /* se queda sin guardar y el aviso lo dice */ });
+    else if (window.NavegadorCuentas && window.NavegadorCuentas.debeArrancar(BUSQUEDA)) {
+      window.NavegadorCuentas.arrancar(opcionesCuentas).then(function (res) { return res && res.entradas ? viaNavegador(res.entradas, res.curso) : null; }).catch(function () { /* se queda como estaba */ });
     }
   }
 

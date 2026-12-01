@@ -42,10 +42,20 @@
 
   /* Instrucción 172, tramo 3c: si existe la subcarpeta `cambios` y hay carpeta CENTRO DE DATOS, lo que se escribe en la mesa (modelos, operaciones, bloques, grupos, preferencias y marcas) se guarda como un fichero por cambio y cada nivel se calcula
      aquí con la función real de Google (web/cambios-ejecutar.js). Si algo falla o no hay carpeta, queda como estaba (peticiones o el enlace a la app de hoy). */
+  /* docs/217, parte 2: ¿existe ya la subcarpeta `cambios`? Entonces esta pantalla guarda solo por cambios, y para eso hace falta la carpeta CENTRO DE DATOS elegida en este navegador. */
+  async function hayCambios() {
+    var K = window.CambiosCarpeta;
+    try { return !!(window.CambiosEntradas && window.CambiosEjecutar && window.NavegadorCuentas && K && K.hay && await K.hay()); } catch (e) { return false; }
+  }
+
   async function viaNavegador(curso) {
     var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
     if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
     var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    return activar(res);
+  }
+  async function activar(res) {
+    var K = window.CambiosCarpeta;
     if (!res || !res.entradas) return false;
     var funciones = {};
     ['mesaBorrarModelo', 'mesaCrearModelo', 'mesaGuardarBloques', 'mesaGuardarGrupos', 'mesaGuardarMarca', 'mesaGuardarOperaciones', 'mesaGuardarPreferencia', 'mesaMarcarDefinitivo', 'mesaRenombrarModelo'].forEach(function (f) { funciones[f] = 1; });
@@ -70,16 +80,20 @@
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('La mesa todavía no está preparada: la aplicación la deja hecha en su vuelta de cada hora.'); }
     P.poner(IND);
     /* Instrucción 139, parte 4: se escribe aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */
-    if (await X.preparar()) {
-      P.activarEscritura(X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
-        alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }));
+    var ctrl = (await X.preparar()) ? X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }) : null;
+    var HAY = await hayCambios();
+    /* docs/217, parte 2: con `cambios` y sin la carpeta CENTRO DE DATOS, se ve pero no se guarda (los botones no hacen nada y salen el aviso y el botón de elegirla). */
+    if (HAY) ctrl = window.NavegadorCuentas.bloquear(ctrl, null);
+    if (ctrl) {
+      P.activarEscritura(ctrl);
       window.ESTADO.miPapel = { rol: 'admin' };
       $('paraCambiar').textContent = 'Para cambiar lo que no se puede aquí:';
     }
     var cursos = (IND.cursos || []).map(function (c) { return c.curso; });
     if (!cursos.length) throw new Error('La mesa todavía no está preparada.');
     var elegido = cursos.indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : cursos[0];
-    try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }
+    if (!HAY) try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }
     if (IND.urlApp) $('enlaceApp').href = IND.urlApp;
     var sel = $('selCurso');
     sel.textContent = '';
@@ -89,6 +103,8 @@
     $('pruebas').hidden = true;
     $('mesa').hidden = false;
     ver(elegido);
+    if (HAY) window.NavegadorCuentas.guardar({ arranque: { privada: C, curso: elegido, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora },
+      alListo: async function (res) { if (await activar(res)) ver(window.CURSO_VISTO || elegido); } }).catch(function () { /* se queda sin guardar y el aviso lo dice */ });
   }
 
   window.WebNueva = { resumenMedidas: function () { return window.MedidasWeb.resumen(); } };

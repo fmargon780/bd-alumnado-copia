@@ -42,7 +42,7 @@ const CENTRO_PARTIDA_ = {
 
 /* La versión que se enseña en el panel. Codigo.gs tiene la suya; mientras
    esta exista, manda esta. */
-const VERSION_BD = 'BD v253';
+const VERSION_BD = 'BD v254';
 
 /*** BaseHojas.gs ***/
 /*** ================= NOMBRES DE PESTAÑAS, PREFIJOS Y CLAVES QUE USA TODO EL PROGRAMA =================
@@ -41035,10 +41035,16 @@ const ESCRW_PERMITIDAS_ = {
 };
 
 /* Instrucción 172, tramo 6: las funciones cuyo camino en la web solo necesita que exista la subcarpeta `cambios` (notas, correcciones y marcas de la ficha, «Revisado», fechas y centro, oferta, «Por mirar»). Con `cambios` ya NO se
-   aplican por petición: la web las guarda como cambios y Google ya no escribe esas pestañas. Las demás (quién entra, abrir/cerrar/pasar curso, generar y enviar documentos, correos de Tránsito) las sigue haciendo Google; las de «Quién viene»,
-   la mesa, estadísticas, documentos y Tránsito solo van por cambios si la persona da la carpeta CENTRO DE DATOS en su navegador, así que mientras no sea obligatorio siguen aceptando la petición como camino de reserva. Sin `cambios` (o si se
-   borra para volver atrás) todo se aplica como siempre. */
-const ESCRW_SOLO_CAMBIOS_ = { webNotaAnadir: 1, webNotaCorregir: 1, webNotaBorrar: 1, webCorreccionGuardar: 1, mesaGuardarMarca: 1, webRevisionMarcar: 1, webRevisionDeshacer: 1, webCalendarioGuardar: 1, webCentroGuardar: 1, webOfertaGuardar: 1, webPorMirarResponder: 1 };
+   aplican por petición: la web las guarda como cambios y Google ya no escribe esas pestañas.
+   Docs/217, parte 2: también las de «Quién viene», la mesa, estadísticas, documentos (texto de las hojas y tutor de cada unidad) y Tránsito (plazo y aprobar). Esas cinco pantallas, con `cambios` y sin la carpeta CENTRO DE DATOS en el navegador, se
+   ven pero no guardan (web/navegador-cuentas.js): ya no hay camino de reserva por petición. `webObjetivoGuardar` queda fuera: «Datos y configuración» lo sigue pidiendo por petición. Las demás (quién entra, abrir/cerrar/pasar curso, generar y
+   enviar documentos, correos de Tránsito) las sigue haciendo Google. Sin `cambios` (o si se borra para volver atrás) todo se aplica como siempre. */
+const ESCRW_SOLO_CAMBIOS_ = { webNotaAnadir: 1, webNotaCorregir: 1, webNotaBorrar: 1, webCorreccionGuardar: 1, mesaGuardarMarca: 1, webRevisionMarcar: 1, webRevisionDeshacer: 1, webCalendarioGuardar: 1, webCentroGuardar: 1, webOfertaGuardar: 1, webPorMirarResponder: 1,
+  webContactoGuardar: 1, webEsperaGuardar: 1, webOtroCursoDeshacer: 1, webOtroCursoMismo: 1, webOtroCursoRevisado: 1, webPlanificacionDeshacerFalta: 1, webPlanificacionGuardarFalta: 1, webPlanificacionQuitarRevisado: 1, webPlanificacionRevisado: 1,
+  webProvisionalDeshacerEmparejar: 1, webProvisionalEmparejar: 1, webQuienVieneDeshacerNoViene: 1, webQuienVieneIncluirNoEsperado: 1, webQuienVieneMarcarNoViene: 1, webRepiteMarcar: 1, webRepiteQuitar: 1, webResolucionAnadir: 1,
+  webResolucionDeshacerEmparejar: 1, webResolucionEmparejar: 1, webResolucionQuitar: 1, webSobreDeshacerEmparejar: 1, webSobreEmparejar: 1, webSobreMarcarProblema: 1, webSobreQuitarProblema: 1,
+  mesaBorrarModelo: 1, mesaCrearModelo: 1, mesaGuardarBloques: 1, mesaGuardarGrupos: 1, mesaGuardarOperaciones: 1, mesaGuardarPreferencia: 1, mesaMarcarDefinitivo: 1, mesaRenombrarModelo: 1,
+  webEstadisticasGuardar: 1, webEstadisticasBorrar: 1, webPlantillaGuardar: 1, webDocumentosTutorGuardar: 1, webTransitoPlazoGeneral: 1, webTransitoPlazoReabrir: 1, webTransitoAprobar: 1 };
 const ESCRW_YA_POR_CAMBIOS_ = 'Esto ya se guarda directamente en la carpeta. Cierra esta página, ábrela de nuevo, elige la carpeta CENTRO DE DATOS si te la pide y repite el cambio.';   // docs/217, parte 1: una petición que llegó justo cuando se creó `cambios` se rechaza diciendo qué hacer
 
 /* Qué ficheros de la web nueva hay que rehacer en cuanto se aplica una de estas funciones, para que la página (que no puede preguntar nada) vea el cambio al recargar y no una hora después:

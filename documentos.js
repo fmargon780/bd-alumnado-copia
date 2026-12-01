@@ -94,10 +94,20 @@
 
   /* Instrucción 172, tramo 3d: si existe la subcarpeta `cambios` y hay carpeta CENTRO DE DATOS, el texto de las hojas y el tutor de cada unidad se guardan como un fichero por cambio y se leen con el programa de Google aquí mismo
      (web/cambios-ejecutar.js). Generar y enviar PDF siguen por peticiones (los hace Google). Si algo falla o no hay carpeta, queda como estaba. */
+  /* docs/217, parte 2: ¿existe ya la subcarpeta `cambios`? Entonces esta pantalla guarda solo por cambios, y para eso hace falta la carpeta CENTRO DE DATOS elegida en este navegador. */
+  async function hayCambios() {
+    var K = window.CambiosCarpeta;
+    try { return !!(window.CambiosEntradas && window.CambiosEjecutar && window.NavegadorCuentas && K && K.hay && await K.hay()); } catch (e) { return false; }
+  }
+
   async function viaNavegador(curso) {
     var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
     if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
     var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    return activar(res);
+  }
+  async function activar(res) {
+    var K = window.CambiosCarpeta;
     if (!res || !res.entradas) return false;
     var funciones = { webPlantillaGuardar: 1, webDocumentosTutorGuardar: 1 }, correo = IND.miCorreo || '', ent = res.entradas;
     var control = window.CambiosEntradas.crear(K, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: correo,
@@ -117,13 +127,16 @@
     var cursos = P.cursos();
     if (!cursos.length) throw new Error('«Documentos» todavía no está preparado.');
     /* Instrucción 140: se escribe aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */
-    if (await X.preparar()) {
-      P.activarEscritura(X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
-        alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }));
+    var ctrl = (await X.preparar()) ? X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }) : null;
+    var HAY = await hayCambios();
+    if (ctrl || HAY) {
+      /* docs/217, parte 2: con `cambios` y sin la carpeta CENTRO DE DATOS, el texto de las hojas y el tutor de cada unidad se ven pero no se guardan; generar y enviar los PDF siguen por Google. */
+      P.activarEscritura(HAY ? window.NavegadorCuentas.bloquear(ctrl, { webPlantillaGuardar: 1, webDocumentosTutorGuardar: 1 }) : ctrl);
       $('soloMirar').textContent = 'Los PDF los hace la aplicación (tarda un poco): aquí se piden, se sigue cómo van y se abren.';
     }
     var elegido = cursos.indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : cursos[0];
-    try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }
+    if (!HAY) try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }
     if (IND.urlApp) $('enlaceApp').href = IND.urlApp;
     var sel = $('selCurso');
     cursos.forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = 'Curso ' + c; sel.appendChild(o); });
@@ -132,6 +145,8 @@
     $('pruebas').hidden = true;
     $('documentosWeb').hidden = false;
     ver(elegido);
+    if (HAY) window.NavegadorCuentas.guardar({ arranque: { privada: C, curso: elegido, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora },
+      alListo: async function (res) { if (await activar(res)) ver(window.CURSO_VISTO || elegido); } }).catch(function () { /* se queda sin guardar y el aviso lo dice */ });
   }
 
   window.WebNueva = { resumenMedidas: function () { return window.MedidasWeb.resumen(); } };

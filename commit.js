@@ -1,1 +1,1 @@
-window.COMMIT_WEB = '565a1a3';
+window.COMMIT_WEB = 'ea74cc8';

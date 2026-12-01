@@ -12,13 +12,13 @@
      Google; la web las pasa en `hojas`. Más el cuaderno de notas de la evaluación («EV 1º ESO»…), que es otro libro. Una prueba (pruebas/cuentas-navegador.mjs) avisa si el programa empieza a leer una pestaña que no está aquí. */
   var ENTRADAS = ['OFERTA', '_excel_jefatura', '_mesa_marcas', '_mesa_modelos', '_codigos_excel', '_notas', '_correcciones', '_revisados', '_transito', '_centro'];
 
-  function calcular(entradas) {
+  /* El programa montado sobre el mundo en memoria, con las pestañas y los ficheros que dé `entradas` (el mismo montaje de `calcular`, para quien tiene que ejecutar otra función del programa: web/cambios-ejecutar.js). Devuelve { mundo, P }. */
+  function montar(entradas) {
     if (!G.CuentasMundo || !G.CuentasPrograma) throw new Error('Faltan cuentas-mundo.js o cuentas-programa.js.');
-    var t0 = Date.now();
     var mundo = G.CuentasMundo.crear({ carpetas: entradas.carpetas, centro: entradas.centro, curso: entradas.curso });
     var hojas = entradas.hojas || {};
-    /* `_centro` (el nombre y los datos del centro) ya existe con lo que se pasó en `centro`: lo de Google manda. */
-    Object.keys(hojas).forEach(function (n) { if (!mundo.libro.hojas[n]) mundo.libro.insertSheet(n); if (!mundo.libro.hojas[n].filas.length || n === '_centro') mundo.libro.hojas[n].filas = JSON.parse(JSON.stringify(hojas[n])); });
+    /* `_centro` (el nombre y los datos del centro) ya existe con lo que se pasó en `centro`: lo de Google manda. Lo mismo con `_cursos` (qué curso está en marcha o en preparación), que solo pasa quien ejecuta funciones de escritura (web/cambios-ejecutar.js). */
+    Object.keys(hojas).forEach(function (n) { if (!mundo.libro.hojas[n]) mundo.libro.insertSheet(n); if (!mundo.libro.hojas[n].filas.length || n === '_centro' || n === '_cursos') mundo.libro.hojas[n].filas = JSON.parse(JSON.stringify(hojas[n])); });
     var P = G.CuentasPrograma(mundo.A);
     P.poner('avisar_', function () {});
     /* El cuaderno de notas de la evaluación («EV 1º ESO»…) es otro libro: el programa lo pide por su identificador. */
@@ -29,6 +29,12 @@
       mundo.A.DriveApp.getFileById = function (id) { return { getId: function () { return id; }, getName: function () { return 'Cuaderno de notas'; }, getLastUpdated: function () { return new Date(entradas.notasFecha || 0); }, getMimeType: function () { return 'application/vnd.google-apps.spreadsheet'; } }; };
       P.poner('centroIdNotas_', function () { return 'NOTAS'; });
     }
+    return { mundo: mundo, P: P };
+  }
+
+  function calcular(entradas) {
+    var t0 = Date.now();
+    var montado = montar(entradas), mundo = montado.mundo, P = montado.P, hojas = entradas.hojas || {};
     if (typeof entradas.preparar === 'function') entradas.preparar(mundo, P);
     P.leer('cargarHistorico')();
     var ok = P.leer('construirAlumnado')() && P.leer('construirAlumnado')();
@@ -69,5 +75,5 @@
     return { ok: ok === true, faltan: faltan, listado: listado, revision: revision, hoy: hoy, estadisticas: estadisticas, ficha: ficha, resumen: resumen, version: P.leer('VERSION_BD'), hojas: salida, cuadre: cuadre ? { sinExplicar: cuadre.sinExplicar, personas: cuadre.personas, materias: cuadre.materias, controles: cuadre.controles } : null, ms: Date.now() - t0 };
   }
 
-  G.CuentasWeb = { SALIDAS: SALIDAS, ENTRADAS: ENTRADAS, calcular: calcular };
+  G.CuentasWeb = { SALIDAS: SALIDAS, ENTRADAS: ENTRADAS, montar: montar, calcular: calcular };
 })();

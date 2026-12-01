@@ -55,13 +55,14 @@
         }));
       }
     } catch (err) { hayExpedientes = false; }   // sin esa lista no se sabe qué expedientes hay: se calcula sin ellos y se dice
-    var entradas = { hojas: {}, notas: {} };
-    try { var j = revivir(await privada.leerJson(FICHERO_ENTRADAS)); entradas = { hojas: j.hojas || {}, notas: j.notas || {}, hora: j.hora || '' }; } catch (err) { /* sin el fichero de Google se calcula sin él y se dice (`faltan`) */ }
+    var entradas = { hojas: {}, hojasEscritura: {}, notas: {} };
+    try { var j = revivir(await privada.leerJson(FICHERO_ENTRADAS)); entradas = { hojas: j.hojas || {}, hojasEscritura: j.hojasEscritura || {}, notas: j.notas || {}, hora: j.hora || '' }; } catch (err) { /* sin el fichero de Google se calcula sin él y se dice (`faltan`) */ }
     var carpetas = {}; carpetas[CARPETA_DATOS] = ficheros;
     if (hayExpedientes) { carpetas['Expedientes Primaria'] = expedientes['Expedientes Primaria']; carpetas['Expedientes Secundaria'] = expedientes['Expedientes Secundaria']; }
     var r = G.CuentasWeb.calcular({ carpetas: carpetas, hojas: entradas.hojas, notas: entradas.notas, centro: o.datosCentro, quiere: o.quiere, clave: o.clave, curso: indice.cursoActual || undefined });
     r.curso = indice.cursoActual || '26-27';
     r.hora = C.horaDeLosDatos(indice, usadas);
+    r.hojasEscritura = entradas.hojasEscritura;   // las pestañas de las funciones que escriben (web/cambios-ejecutar.js): no entran en las cuentas
     r.ficheros = ficheros.length;
     r.sinExpedientes = !hayExpedientes;
     r.expedientes = { primaria: expedientes['Expedientes Primaria'].length, secundaria: expedientes['Expedientes Secundaria'].length };

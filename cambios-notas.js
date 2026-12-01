@@ -47,23 +47,23 @@
       var texto = R.nueva(ar[1], '');
       var id = K.idNuevo(ahora);
       var nota = { id: id, clave: String(ar[0]), fecha: iso, autor: quien, texto: texto, corregidaFecha: '', tipo: '', via: '', resultado: '' };
-      return { doc: K.nuevo(funcion, quien, [{ tabla: TABLA, op: 'poner', clave: id, valores: aValores(nota) }], ahora, id), nota: nota };
+      return { doc: K.nuevo(funcion, quien, [{ tabla: TABLA, op: 'poner', clave: id, valores: aValores(nota) }], ahora, id), nota: nota, pend: { funcion: funcion, id: id, nota: nota } };
     }
     if (funcion === 'webNotaCorregir') {
       var n = buscar(ar[0]), t = R.corregir(n, ar[1], quien);
       var corregida = Object.assign({}, n, { texto: t, corregidaFecha: iso });
       delete corregida.pendiente;
-      return { doc: K.nuevo(funcion, quien, [{ tabla: TABLA, op: 'poner', clave: n.id, valores: aValores(corregida) }], ahora), nota: corregida };
+      return { doc: K.nuevo(funcion, quien, [{ tabla: TABLA, op: 'poner', clave: n.id, valores: aValores(corregida) }], ahora), nota: corregida, pend: { funcion: funcion, id: n.id, nota: corregida } };
     }
     if (funcion === 'webNotaBorrar') {
       var b = buscar(ar[0]);
-      if (!R.borrar(b, quien)) return { doc: null, nota: null };
-      return { doc: K.nuevo(funcion, quien, [{ tabla: TABLA, op: 'quitar', clave: b.id }], ahora), nota: b };
+      if (!R.borrar(b, quien)) return { doc: null, nota: null, pend: null };
+      return { doc: K.nuevo(funcion, quien, [{ tabla: TABLA, op: 'quitar', clave: b.id }], ahora), nota: b, pend: { funcion: funcion, id: b.id, nota: b } };
     }
     throw new Error('Esta función no se guarda como cambio: ' + funcion + '.');
   }
 
-  /* El control de la ficha para las notas: `op` = { alCambiar, alEstado(texto, esError), alMedir(ms), notas() (las que se ven ahora), miCorreo, ahora() (opcional) }. `cambios` = lo que da K.crear(C)
+  /* El control de la ficha para las notas: `op` = { alCambiar, alEstado(texto, esError), alMedir(ms), notas() (las que se ven ahora), miCorreo, ahora() (opcional), convertir(funcion, args, ctx) (opcional: por defecto el de las notas; devuelve { doc, pend }), contexto() (opcional: se suma al `ctx` de convertir) }. `cambios` = lo que da K.crear(C)
      (leer, dejar). Dice «Guardando…» y «Guardado», o «No se ha podido guardar: …» con las mismas palabras que el camino de peticiones. */
   function controlador(cambios, op) {
     var lectura = { hay: false }, pendientes = [], ultimo = '', ultimoError = false;
@@ -71,10 +71,10 @@
     async function cargar() { lectura = await cambios.leer(); op.alCambiar(); }
     async function pedir(funcion, args) {
       var t0 = performance.now(), conv, ahora = op.ahora ? op.ahora() : Date.now();
-      try { conv = convertir(funcion, args, { notas: op.notas(), miCorreo: op.miCorreo, ahora: ahora }); }
+      try { conv = (op.convertir || convertir)(funcion, args, Object.assign({ notas: op.notas(), miCorreo: op.miCorreo, ahora: ahora }, op.contexto ? op.contexto() : {})); }
       catch (err) { ultimo = 'No se ha podido guardar: ' + ((err && err.message) || 'error desconocido') + ' Lo que enseñaba la pantalla vuelve a como estaba.'; ultimoError = true; estado(); op.alCambiar(); return { estado: 'fallida', error: err && err.message }; }
       if (!conv.doc) { ultimo = 'Guardado'; ultimoError = false; estado(); return { estado: 'hecha' }; }
-      var p = { funcion: funcion, id: conv.nota.id, nota: conv.nota };
+      var p = conv.pend;
       pendientes.push(p); estado(); op.alCambiar();
       try { await cambios.dejar(conv.doc); lectura = await cambios.leer(); }
       catch (err) {
@@ -86,7 +86,7 @@
       ultimo = 'Guardado'; ultimoError = false;
       if (op.alMedir) op.alMedir(performance.now() - t0);
       estado(); op.alCambiar();
-      return { estado: 'hecha', nota: conv.nota };
+      return { estado: 'hecha', nota: conv.nota || null };
     }
     return { cargar: cargar, pedir: pedir, lectura: function () { return lectura; }, pendientes: function () { return pendientes; } };
   }

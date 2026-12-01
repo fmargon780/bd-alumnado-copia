@@ -58,13 +58,21 @@
     var caja = $('ficha');
     /* Instrucción 139: escribir desde aquí solo en un alumno actual de un curso que no está cerrado, y solo si la aplicación ha preparado las subcarpetas. Si no, la ficha sigue siendo de solo lectura. */
     var escribe = !ANTIGUO && estado !== 'Cerrado' && await X.preparar();
-    var info = { clave: CLAVE, claveNotas: F.claveNotasDe(CLAVE), miCorreo: String(indice.miCorreo || ''), hora: hora };
+    var info = { clave: CLAVE, claveNotas: F.claveNotasDe(CLAVE), miCorreo: String(indice.miCorreo || ''), hora: hora, curso: CURSO };
     var control = null, notasC = null;
     /* Instrucción 172: si la carpeta privada ya tiene la subcarpeta `cambios`, las notas se guardan como un cambio (cambios-notas.js) y no como una petición. */
-    var viaCambios = escribe && !!window.CambiosNotas && !!window.CambiosCarpeta.hay && await window.CambiosCarpeta.hay();
-    function pintar() {
+    var viaCambios = escribe && !!window.CambiosFicha && !!window.CambiosCarpeta.hay && await window.CambiosCarpeta.hay();
+    /* La ficha tal como se ve ahora: la de los ficheros, lo pedido por peticiones, lo de la carpeta de cambios y lo que se está guardando. */
+    function vista() {
       var a = escribe ? F.superponer(registro, control.entradas(), info) : registro;
-      if (notasC) a = window.CambiosNotas.superponer(a, notasC.lectura(), info.claveNotas, notasC.pendientes());
+      if (notasC) {
+        a = window.CambiosNotas.superponer(a, notasC.lectura(), info.claveNotas, notasC.pendientes());
+        a = window.CambiosFicha.superponer(a, notasC.lectura(), info, notasC.pendientes(), F);
+      }
+      return a;
+    }
+    function pintar() {
+      var a = vista();
       caja.textContent = '';
       caja.appendChild(D.dibujar(a, ctx));
     }
@@ -78,12 +86,13 @@
       control = X.controlador({ alCambiar: pintar, alEstado: decir, alMedir: function (ms) { window.MedidasWeb.escribir(ms); } });
       if (viaCambios) {
         notasC = window.CambiosNotas.controlador(window.CambiosCarpeta, { alCambiar: pintar, alEstado: decir, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: info.miCorreo,
-          notas: function () { return (window.CambiosNotas.superponer(F.superponer(registro, control.entradas(), info), notasC.lectura(), info.claveNotas, notasC.pendientes()).notas) || []; } });
+          notas: function () { return vista().notas || []; }, convertir: window.CambiosFicha.convertir,
+          contexto: function () { return { visible: vista(), info: info, enMarcha: String(indice.enMarcha || CURSO) }; } });
       }
       ctx.escribir = {
         miCorreo: info.miCorreo, curso: CURSO, claveNotas: info.claveNotas, ui: { corregir: '', editarNota: '', borrador: '' }, aviso: decir, redibujar: pintar,
-        pedir: function (funcion, args) { return notasC && window.CambiosNotas.FUNCIONES[funcion] ? notasC.pedir(funcion, args) : control.pedir(funcion, args); },
-        pedirCorreccion: function (a, cambios, motivo) { return control.pedir('webCorreccionGuardar', [CURSO, info.claveNotas, a.nombre, a.curso, cambios, motivo]); }
+        pedir: function (funcion, args) { return notasC && window.CambiosFicha.FUNCIONES[funcion] ? notasC.pedir(funcion, args) : control.pedir(funcion, args); },
+        pedirCorreccion: function (a, cambios, motivo) { return ctx.escribir.pedir('webCorreccionGuardar', [CURSO, info.claveNotas, a.nombre, a.curso, cambios, motivo]); }
       };
       await control.cargar(hora);
       if (notasC) await notasC.cargar();

@@ -9,6 +9,7 @@
   'use strict';
   var DOC = 'informesEso', DOCS = ['informesEso', 'informesBac', 'pendientes', 'pendientesBac', 'enterado', 'seguimiento', 'mesa'];   // los documentos que se hacen aquí (DOC es el primero, para quien no dice cuál)
   var INFORMES = { informesEso: 1, informesBac: 1 };   // los que se dibujan con pdf-informes.js (con borrador); los demás, con pdf-documentos.js (solo definitivo): las relaciones son una sola pieza con `unidad` vacía y las hojas, una por unidad
+  var PASOS = { documentos: ['informesEso', 'informesBac', 'pendientes', 'pendientesBac', 'enterado', 'seguimiento'], informes: ['informesEso', 'informesBac'], pendientes: ['pendientes', 'pendientesBac', 'enterado', 'seguimiento'], listados: ['mesa'] };   // qué documentos enseña cada paso (DOCUMENTOS_PASOS_ de Google)
   var HOJAS = { enterado: 1, seguimiento: 1 }, LISTADOS = { mesa: 1 };   // `mesa` (fila 230): un listado por grado, de los grupos de la mesa
   var clavePieza = function (unidad, tipo, clave) { return (clave || DOC) + '|' + unidad + '|' + (tipo || 'definitivo'); };
 
@@ -163,7 +164,7 @@
       if (MARCHA) return { empezada: true, ya: true, promesa: MARCHA.promesa };
       if (!ESTADO) throw new Error('El estado de la carpeta es de una versión más nueva o no se entiende: no se toca.');
       var tipo = o.tipo === 'borrador' ? 'borrador' : 'definitivo', lista = [];
-      DOCS.filter(function (k) { return DATOS.docs[k] && (!o.clave || o.clave === k) && (tipo !== 'borrador' || INFORMES[k]); }).forEach(function (clave) {   // los borradores solo existen de los informes
+      DOCS.filter(function (k) { return DATOS.docs[k] && (!o.clave || o.clave === k) && (!o.paso || (PASOS[o.paso] || []).indexOf(k) !== -1) && (tipo !== 'borrador' || INFORMES[k]); }).forEach(function (clave) {   // los borradores solo existen de los informes
         DATOS.docs[clave].unidades.forEach(function (u) {
           var quiere = o.todo || tipo === 'borrador';
           if (!quiere) { var st = estadoDe(u, clave) || (GOOGLE[clave + '|' + u.unidad] === 'alDia' ? 'alDia' : 'falta'); quiere = st === 'falta' || st === 'cambiado' || st === 'fallo'; }

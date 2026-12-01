@@ -1,6 +1,6 @@
 /* Arranque de «Documentos» de la web nueva (instrucción 140, parte 1): lee de la carpeta privada el índice y, al elegir curso, el fichero de ese curso, y pone en marcha la pantalla de la app de hoy (cargada tal cual,
    documentos-*.js generados por construir-documentos.mjs) con sus tres pasos: Documentos (informes, relaciones de pendientes, hojas de «enterado» y de seguimiento, texto de las hojas y avisos de los informes), Listados
-   por grupo y Enviar a los tutores. Los PDF los sigue haciendo la aplicación con la cola de siempre; esta página los pide por peticiones (documentos-puente.js) y los abre desde sus enlaces de Drive. */
+   por grupo y Enviar a los tutores. Los PDF los sigue haciendo la aplicación en este ordenador; esta página los pide por peticiones (documentos-puente.js) y los abre desde sus enlaces de Drive. */
 (function () {
   'use strict';
   var C = window.CarpetaWeb, E = window.EntrarWeb, P = window.DocumentosPuente, X = window.EscrituraWeb, DI = window.DocumentosInformes;
@@ -181,7 +181,7 @@
     if (ctrl || HAY) {
       /* docs/217, parte 2: con `cambios` y sin la carpeta CENTRO DE DATOS, el texto de las hojas y el tutor de cada unidad se ven pero no se guardan; generar y enviar los PDF siguen por Google. */
       P.activarEscritura(HAY ? window.NavegadorCuentas.bloquear(ctrl, { webPlantillaGuardar: 1, webDocumentosTutorGuardar: 1 }) : ctrl);
-      $('soloMirar').textContent = 'Los PDF los hace la aplicación (tarda un poco): aquí se piden, se sigue cómo van y se abren.';
+      $('soloMirar').textContent = 'Los PDF se hacen en este ordenador: deja la página abierta mientras se generan.';
     }
     var elegido = cursos.indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : cursos[0];
     if (!HAY) try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }

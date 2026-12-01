@@ -1,18 +1,17 @@
 /* El puente de «Documentos» de la web nueva (instrucción 140, parte 1). La pantalla es la de la app de hoy, cargada tal cual (documentos-*.js, generados por construir-documentos.mjs); esta pieza pone las pocas cosas de la app
    de hoy que esa pantalla da por hechas, sin llamar a Apps Script: dónde está el curso, cómo se pide el estado de los documentos y el de la cola de generación (aquí, ficheros de la carpeta privada que deja la aplicación:
    `_documentos-indice.json` y `_documentos-<curso>.json`, DocumentosWeb.gs), qué hacen los botones que están dentro del HTML (esta página no admite código dentro del HTML: se atienden desde aquí) y qué pasa con los que escriben.
-   Si la aplicación ha preparado las subcarpetas de peticiones (`activarEscritura`), «Generar lo que falta», «Seguir», guardar un tutor, «Enviar a los tutores», el texto de las hojas y «Revisado, no es error» de los avisos de
+   Si la aplicación ha preparado las subcarpetas de peticiones (`activarEscritura`), «Generar lo que falta» (los PDF se hacen en este ordenador: documentos-informes.js), guardar un tutor, «Enviar a los tutores», el texto de las hojas y «Revisado, no es error» de los avisos de
    los informes se escriben aquí: `llamar` deja una petición (escritura.js), espera a que la aplicación la aplique, vuelve a leer los ficheros (que la aplicación ha rehecho antes de contestar) y contesta con lo que
-   contestó la función de hoy; la pantalla de hoy sigue como siempre. Los PDF los hace la aplicación con la cola de siempre. Se carga ANTES que la pantalla. */
+   contestó la función de hoy; la pantalla de hoy sigue como siempre. Los PDF los hace la aplicación en este ordenador. Se carga ANTES que la pantalla. */
 (function () {
   'use strict';
   var C = window.CarpetaWeb;
   var INDICE = '_documentos-indice.json';
-  var PARADA_MS = 10 * 60 * 1000;   // igual que DOC_PARADA_MS_ de DocumentosEstado.gs
   var PDF = null;   // fila 226: web/documentos-informes.js, los informes de la ESO que se hacen en este ordenador (no pasan por Google)
   var IND = null, CONTROL = null, CAMBIOS = null;   // CAMBIOS (instrucción 172, tramo 3d): { control, funciones, tutores(curso), plantilla(curso) } cuando el texto de las hojas y los tutores se guardan como cambios en la carpeta
   /* Lo que se puede escribir desde aquí (nombre de la función de hoy -> cuántos argumentos lleva; el servidor lo vuelve a comprobar). */
-  var ESCRIBE = { webDocumentosGenerarLoQueFalta: 2, webDocumentosVolverAGenerar: 2, webDocumentosSeguir: 0, webDocumentosTutorGuardar: 5, webDocumentosEnviarPreguntar: 1, webDocumentosEnviar: 2, webPlantillaGuardar: 2, webRevisionMarcar: 4, webRevisionDeshacer: 3 };
+  var ESCRIBE = { webDocumentosGenerarLoQueFalta: 2, webDocumentosVolverAGenerar: 2, webDocumentosTutorGuardar: 5, webDocumentosEnviarPreguntar: 1, webDocumentosEnviar: 2, webPlantillaGuardar: 2, webRevisionMarcar: 4, webRevisionDeshacer: 3 };
   /* Las funciones de la pantalla que guardan algo por `llamar` (con la escritura activada están vivas) y las que solo mueven la pantalla. */
   var UI_ESCRIBE = { guardarTextoHojas_: 1, documentosGuardarTutor: 1, documentosVolverAGenerar: 1, avisoInformeMarcar_: 1, avisoInformeDeshacer_: 1 };
   var LEER = { abrirTextoHojas_: 1, cerrarTextoHojas_: 1, cambiaTextoHojas_: 1, irAPaso_: 1 };
@@ -74,16 +73,11 @@
   function noPreparado(que) { return new Error('Todavía no está preparado ' + que + ': la aplicación lo deja hecho en su vuelta de cada hora.'); }
   var clon = function (x) { return JSON.parse(JSON.stringify(x === undefined ? null : x)); };
 
-  /* La cola de generación tal como está ahora: el índice dice cómo estaba al escribirlo y, desde entonces, el reloj sigue. */
+  /* La generación tal como está ahora: la de los PDF que se hacen en este ordenador (documentos-informes.js). Ya no hay cola de Google (fila 231): sin tanda en marcha, no hay nada en curso, y nunca se queda «parada». */
   function generacionAhora() {
-    var gb = PDF && PDF.generacion();   // mientras esta página hace informes, la barra cuenta los suyos
+    var gb = PDF && PDF.generacion();
     if (gb) return gb;
-    var g = clon((IND && IND.generacion) || { enCurso: false });
-    var ahora = Date.now();
-    g.ahora = ahora;
-    g.sinAvanzarMs = g.enCurso && g.latido ? Math.max(0, ahora - g.latido) : 0;
-    g.parada = !!g.enCurso && g.sinAvanzarMs > PARADA_MS;
-    return g;
+    return { enCurso: false, parada: false, ahora: Date.now(), sinAvanzarMs: 0 };
   }
 
   /* Vuelve a leer el índice (la cola de generación y qué ficheros hay). */
@@ -125,9 +119,15 @@
   /* Fila 226: «Generar lo que falta» y «Volver a generar» de los informes de la ESO los hace esta página, sin Google; lo demás del paso sigue por Google. Devuelve una promesa, o null si no es cosa de esta página. */
   function pdfEnNavegador(fn, args) {
     var curso = String(args[0] || window.CURSO_VISTO);
-    if (!PDF || !PDF.maneja(curso)) return null;
-    if (fn === 'webDocumentosGenerarLoQueFalta' && (args[1] === 'documentos' || args[1] === 'informes')) {
-      var r = PDF.generar({});   // el selector de carpeta, si hace falta, se abre aquí mismo (dentro del clic)
+    if (!PDF) return null;
+    /* Fila 231: Google ya no hace ningún PDF de Documentos. Sin los datos de Séneca de este ordenador (carpeta CENTRO DE DATOS) no hay con qué hacerlos: se dice qué falta, sin pedirle nada a Google. */
+    if (!PDF.maneja(curso)) {
+      var esPaso = fn === 'webDocumentosGenerarLoQueFalta' && ['documentos', 'informes', 'pendientes', 'listados'].indexOf(args[1]) !== -1;
+      var esDoc = fn === 'webDocumentosVolverAGenerar' && PDF.DOCS.indexOf(args[1]) !== -1;
+      return esPaso || esDoc ? Promise.reject(new Error('Para hacer los PDF hace falta la carpeta CENTRO DE DATOS elegida en este ordenador (el botón de arriba) y, la primera vez, la carpeta «GESTIÓN DE ALUMNADO».')) : null;
+    }
+    if (fn === 'webDocumentosGenerarLoQueFalta' && ['documentos', 'informes', 'pendientes', 'listados'].indexOf(args[1]) !== -1) {
+      var r = PDF.generar({ paso: args[1] });   // el selector de carpeta, si hace falta, se abre aquí mismo (dentro del clic)
       return r.then(function (h) {
         var resto = (CONTROL || (CAMBIOS && CAMBIOS.funciones[fn])) ? (CAMBIOS && CAMBIOS.funciones[fn] ? CAMBIOS.control : CONTROL).pedir(fn, [args[0], args[1]]).then(function (e) { return e.estado === 'hecha' ? clon(e.resultado) : { nada: true }; }, function () { return { nada: true }; }) : Promise.resolve({ nada: true });
         return resto.then(function (g) { return { ok: true, nada: !!(h.nada && g && g.nada) }; });
@@ -158,8 +158,6 @@
     switch (fn) {
       case 'webDocumentosEstado': return estadoDe(cu);
       case 'webDocumentosEstadoGeneracion': return leerIndice().then(generacionAhora);
-      /* La cola sigue sola con su disparador: la web nueva no necesita empujarla. */
-      case 'webDocumentosEmpujar': return Promise.resolve({ ok: true, nada: true });
       case 'webPlantillaLeer': return estadoDe(cu).then(function () { return puente.plantilla ? clon(puente.plantilla) : Promise.reject(noPreparado('el texto de las hojas')); });
     }
     soloEnLaApp();

@@ -11,7 +11,7 @@
   var DESTINOS = { informes: ['3. Informes por unidad', 'Informes por unidad'], borradores: ['4. Borradores (no compartir)', 'Borradores (no compartir)', 'Borradores'] };
   var ESTADOS = { hecha: 1, pendiente: 1, fallo: 1 };
   var CAMPOS_PIEZA = ['estado', 'cuando', 'huella', 'n'];   // fila 226: `huella` y `n` solo en las piezas que hace el navegador
-  var CLAVE_PIEZA = /^[A-Za-z0-9ºª._|\- ]{1,80}$/;
+  var CLAVE_PIEZA = /^[^@,\/\\\u0000-\u001f]{1,80}$/;   // sin @, comas ni barras; acentos, eñes y paréntesis valen (nombres de unidad)
   var NOMBRE_PDF = /^[^\/\\:*?"<>|\u0000-\u001f]{1,150}\.pdf$/i;
 
   function esObjeto(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }

@@ -26,7 +26,6 @@ function documentosBotonPaso_(paso) {
   if (!D) return { texto: 'Generar lo que falta', apagado: true };
   if (D.soloLectura) return { oculto: true };
   var g = D.generacion || {};
-  if (g.enCurso && g.parada) return { texto: 'Seguir' };
   var r = resumenPasoDocumentos_(D, paso);
   if (D.pidiendo === paso) return { texto: 'Generando…', apagado: true };
   if (r.faltan) return { texto: 'Generar lo que falta (' + r.faltan + ')' };
@@ -38,7 +37,6 @@ function documentosBotonPaso_(paso) {
 function etiquetaDocumento_(f, g) {
   var r = f.resumen, pl = ((g && g.plan) || {})[f.clave];
   if (!r.total) return { clase: 'esp', texto: 'Sin unidades' };
-  if (g && g.enCurso && g.parada && (r.generando || r.espera)) return { clase: 'mal', texto: 'Parado' };
   if (f.tomandoDatos) return { clase: 'gen', texto: 'Tomando datos' };   // instrucción 157
   if (r.generando) return { clase: 'gen', texto: 'Generando' + (pl ? ' · ' + Math.min(pl[1] + 1, pl[0]) + ' de ' + pl[0] : '') };
   if (r.espera) return { clase: 'esp', texto: 'En espera' };
@@ -55,7 +53,7 @@ function estadoDocumento_(c, claves) {
   var r = sumaDocumentos_((c.doc.filas || []).filter(function (f) { return claves.indexOf(f.clave) !== -1; }));
   var g = c.doc.generacion || {};
   if (!r.total) return { s: 'nohace' };
-  if (r.generando || r.espera) return { s: 'falta', n: r.generando + r.espera, texto: g.enCurso && g.parada ? 'Se ha parado' : 'Generando' };
+  if (r.generando || r.espera) return { s: 'falta', n: r.generando + r.espera, texto: 'Generando' };
   if (r.faltan) return { s: 'falta', n: r.faltan, texto: 'Faltan ' + r.faltan };
   return { s: 'hecho', texto: 'Al día' };
 }

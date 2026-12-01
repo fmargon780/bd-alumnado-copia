@@ -2,7 +2,6 @@
 var DOCUMENTOS_ = null;
 var SONDEO_DOCUMENTOS = null;
 var SONDEO_DOC_MS_ = 4000;
-var EMPUJANDO_DOCUMENTOS_ = false;
 var DOC_AVANCE_VISTO_ = '';
 
 /* El paso de la tarea que se está viendo: 'documentos', 'enviar' o 'listados' (los dos de antes, 'informes' y 'pendientes', se juntaron en 'documentos'). */
@@ -29,7 +28,7 @@ function recargarDocumentos_() {
   cargarDocumentos();
 }
 
-/* Mientras haya una cola en marcha y esta pantalla esté a la vista: se pregunta cómo va; cuando termina una pieza se vuelve a pedir la tabla; y si pasan 90 segundos sin avanzar, se empuja. */
+/* Mientras haya una generación en marcha y esta pantalla esté a la vista: se pregunta cómo va y, cuando termina una pieza, se vuelve a pedir la tabla.. */
 function avanceDocumentos_(g) { return g.hechas + '/' + g.fallos + '/' + g.total + ((g.actual && g.actual.clave) === 'datos' ? '/datos' : ''); }   // instrucción 157: pasar de «tomando los datos» a la primera pieza también cuenta como avance
 
 function arrancarSondeoDocumentos_() {
@@ -53,19 +52,11 @@ function sondeoDocumentos_() {
     var avance = avanceDocumentos_(g);
     if (avance !== DOC_AVANCE_VISTO_) { DOC_AVANCE_VISTO_ = avance; recargarDocumentos_(); return; }   // una pieza más: la tabla se pone al día
     pintarBarraDocumentos_();
-    if (g.sinAvanzarMs >= 90000 && !EMPUJANDO_DOCUMENTOS_) empujarDocumentos_();
   }).then(sigue, sigue);   // un fallo de red no para el sondeo: se reintenta en el siguiente
 }
 
 function pararSondeoDocumentos_() {
   if (SONDEO_DOCUMENTOS) { clearTimeout(SONDEO_DOCUMENTOS); SONDEO_DOCUMENTOS = null; }
-}
-
-/* Una vuelta de la cola desde aquí, sin esperar al disparador (por si no llega a ejecutarse). */
-function empujarDocumentos_() {
-  EMPUJANDO_DOCUMENTOS_ = true;
-  var fin = function () { EMPUJANDO_DOCUMENTOS_ = false; };
-  llamar('webDocumentosEmpujar').then(fin, fin);
 }
 
 function pintarBarraDocumentos_() {
@@ -90,17 +81,10 @@ function cajaGenerandoDocumentos_(g) {
     '<div class="doc-barra"><i style="width:' + Math.round(100 * (g.hechas + g.fallos) / Math.max(1, g.total)) + '%"></i></div></div>';
 }
 
-function cajaParadaDocumentos_(g) {
-  var donde = g.donde && g.donde.unidad ? ' Se quedó en ' + escapaHtml(g.donde.unidad) + '.' : '';
-  return '<div class="doc-caja parada"><b>La generación se ha parado.</b> Lleva ' + Math.max(10, Math.floor(g.sinAvanzarMs / 60000)) + ' minutos sin avanzar.' + donde +
-    '<small>Lo que ya estaba hecho sigue guardado. «Seguir» continúa desde donde se quedó.</small></div>';
-}
-
 function lineaPasoDocumentos_(D, paso, r) {
   var g = D.generacion || {}, n = PASO_NOMBRE_DOCS_[paso] || ['documento', 'documentos'];
   var cola = '', resumen = '';
-  if (g.enCurso && g.parada) cola = cajaParadaDocumentos_(g);
-  else if (g.enCurso && (r.generando || r.espera)) cola = cajaGenerandoDocumentos_(g);
+  if (g.enCurso && (r.generando || r.espera)) cola = cajaGenerandoDocumentos_(g);
   else if (g.enCurso) cola = '<div class="doc-caja marcha">' + (g.paso === 'ordenar' ? 'Se está ordenando la carpeta de Drive.' : 'Se está generando lo de «' + escapaHtml(PASO_ETIQUETA_DOCS_[g.paso] || 'otro paso') + '».') + '</div>';
   if (!r.total) resumen = 'Todavía no hay nada que generar aquí. ' + fraseDatos_('Pulsa «Actualizar los datos» en el primer paso.');
   else if (r.faltan) {
@@ -175,7 +159,6 @@ function pintarDocumentos_() {
 function documentosPrincipal_(paso) {
   var b = documentosBotonPaso_(paso);
   if (b.apagado || b.oculto) return;
-  if (b.texto === 'Seguir') { documentosSeguir(); return; }
   documentosGenerarPaso_(paso);
 }
 
@@ -203,15 +186,6 @@ function documentosVolverAGenerar(clave) {
     if (DOCUMENTOS_) { DOCUMENTOS_.pidiendo = ''; pintarDocumentos_(); }
     avisar('No he podido lanzarlo. ' + mensajeDeError(e), 'error');
   });
-}
-
-/* «Seguir»: la caja cambia al momento y después se avisa al servidor (reprograma el disparador) y se pide una vuelta ahí mismo. */
-function documentosSeguir() {
-  var g = DOCUMENTOS_ && DOCUMENTOS_.generacion;
-  if (g) { g.parada = false; g.sinAvanzarMs = 0; g.fase = 'Generando…'; pintarDocumentos_(); }
-  arrancarSondeoDocumentos_();
-  llamar('webDocumentosSeguir').then(function () { empujarDocumentos_(); })
-    .catch(function (e) { avisar('No he podido seguir. ' + mensajeDeError(e), 'error'); recargarDocumentos_(); });
 }
 
 function fechaCortaDocumentos_(iso) {

@@ -124,6 +124,8 @@
   async function cargar() {
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('«Documentos» todavía no está preparado: la aplicación lo deja hecho en su vuelta de cada hora.'); }
     P.poner(IND);
+    /* Fila 225: si la carpeta GESTIÓN DE ALUMNADO ya estaba elegida y con permiso, se lee el estado de los PDF para seguir por donde iba. No cambia nada de lo que se ve. */
+    if (window.PdfCarpeta) window.PdfCarpeta.restaurar().then(null, function () { /* se queda como estaba */ });
     var cursos = P.cursos();
     if (!cursos.length) throw new Error('«Documentos» todavía no está preparado.');
     /* Instrucción 140: se escribe aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */

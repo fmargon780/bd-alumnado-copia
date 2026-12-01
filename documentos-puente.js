@@ -133,7 +133,7 @@
         return resto.then(function (g) { return { ok: true, nada: !!(h.nada && g && g.nada) }; });
       });
     }
-    if (fn === 'webDocumentosVolverAGenerar' && (args[1] === 'informesEso' || args[1] === 'informesBac') && PDF.maneja(curso, args[1])) {
+    if (fn === 'webDocumentosVolverAGenerar' && PDF.DOCS.indexOf(args[1]) !== -1 && PDF.maneja(curso, args[1])) {
       return (PDF.recalcular ? PDF.recalcular() : Promise.resolve()).then(function () { return PDF.generar({ todo: true, clave: args[1] }); }).then(function () { return { ok: true }; });
     }
     return null;

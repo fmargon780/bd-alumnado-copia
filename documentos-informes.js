@@ -1,4 +1,4 @@
-/* «Documentos»: los informes por unidad de la ESO (fila 226, docs/226-PDF-2-INFORMES-ESO.md) y de Bachillerato (fila 227, docs/227-PDF-3-INFORMES-BACHILLERATO.md) se hacen aquí, en el ordenador. Los dos son el mismo trabajo con otros datos: `informesEso` e `informesBac`. Junta tres cosas que ya existen: los datos de cada unidad que calculan las cuentas del navegador (`informes` de
+/* «Documentos»: lo que se hace aquí, en el ordenador: los informes por unidad de la ESO (fila 226, docs/226-PDF-2-INFORMES-ESO.md) y de Bachillerato (fila 227), y las relaciones de pendientes de la ESO y de Bachillerato (fila 228, docs/228-PDF-4-PENDIENTES.md): `informesEso`, `informesBac`, `pendientes`, `pendientesBac`. Cada documento es una lista de piezas (una por unidad, o una sola); la tanda, el estado de la carpeta y la huella son los mismos. Junta tres cosas que ya existen: los datos de cada unidad que calculan las cuentas del navegador (`informes` de
    cuentas-web.js, de InformesWeb.gs), el dibujo del PDF (pdf-informes.js) y la carpeta «GESTIÓN DE ALUMNADO» con su fichero de estado (pdf-carpeta.js). Lo que hace:
    · dice, pieza a pieza, si el informe está «Al día», «Falta», «Ha cambiado» o ha fallado, comparando la huella de lo que lleva el alumnado de ahora con la huella con la que se hizo (la apunta el estado de la carpeta);
    · «Generar lo que falta» y «Volver a generar» hacen los PDF de una en una: antes de empezar apuntan todas como pendientes, y cada una que sale se guarda y se apunta; si se cierra la página, al volver sigue sola por donde iba (`reanudar`);
@@ -7,11 +7,12 @@
    lleva solo la clave de pieza, el estado, la hora, un hash y cuántos alumnos. Si algo falla, la pieza queda «fallo» con el motivo, y las demás siguen. */
 (function (raiz) {
   'use strict';
-  var DOC = 'informesEso', DOCS = ['informesEso', 'informesBac'];   // los documentos que se hacen aquí (DOC es el primero, para quien no dice cuál)
+  var DOC = 'informesEso', DOCS = ['informesEso', 'informesBac', 'pendientes', 'pendientesBac'];   // los documentos que se hacen aquí (DOC es el primero, para quien no dice cuál)
+  var INFORMES = { informesEso: 1, informesBac: 1 };   // los que se dibujan con pdf-informes.js (con borrador); los demás, con pdf-documentos.js (solo definitivo, una sola pieza con `unidad` vacía)
   var clavePieza = function (unidad, tipo, clave) { return (clave || DOC) + '|' + unidad + '|' + (tipo || 'definitivo'); };
 
   function crear(aj) {
-    var PC = aj.carpeta, PI = aj.informes, ahora = aj.ahora || function () { return new Date(); }, ceder = aj.ceder || function () { return new Promise(function (ok) { setTimeout(ok, 0); }); };
+    var PC = aj.carpeta, PI = aj.informes, PD = aj.documentos, ahora = aj.ahora || function () { return new Date(); }, ceder = aj.ceder || function () { return new Promise(function (ok) { setTimeout(ok, 0); }); };
     var urlDe = aj.urlDe || function (bytes) { try { return raiz.URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); } catch (e) { return ''; } };
     var DATOS = null, ESTADO = null, MARCHA = null, ULTIMO = null, LOCALES = {}, GOOGLE = {}, MEMBRETE, AVISO = '', alCambiar = function () {}, PUNTO = null;
 
@@ -113,8 +114,9 @@
       var u = unidad(it.unidad, it.clave), borrador = it.tipo === 'borrador';
       try {
         if (!u) throw new Error('Esa unidad ya no está en el alumnado.');
-        var out = PI.hacer({ datos: u, tipo: it.tipo, fecha: PI.fechaCorta(ahora()), membrete: borrador ? null : await membrete() });
-        await PC.guardarPdf(PI.destino(it.tipo), PI.nombre(u.unidad, it.tipo), out.bytes);
+        var esInforme = !!INFORMES[it.clave];
+        var out = esInforme ? PI.hacer({ datos: u, tipo: it.tipo, fecha: PI.fechaCorta(ahora()), membrete: borrador ? null : await membrete() }) : PD.relacion(u.rel, { membrete: await membrete() });
+        await PC.guardarPdf(esInforme ? PI.destino(it.tipo) : 'informes', esInforme ? PI.nombre(u.unidad, it.tipo) : u.nombre, out.bytes);
         if (!borrador) { LOCALES[it.clave + '|' + u.unidad] = urlDe(out.bytes); }
         if (out.sinMembrete) MARCHA.sinMembrete = true;
         ESTADO = PC.marcar(ESTADO, clavePieza(u.unidad, it.tipo, it.clave), 'hecha', ahora().toISOString(), { huella: u.huella, n: u.n });
@@ -160,7 +162,7 @@
       if (MARCHA) return { empezada: true, ya: true, promesa: MARCHA.promesa };
       if (!ESTADO) throw new Error('El estado de la carpeta es de una versión más nueva o no se entiende: no se toca.');
       var tipo = o.tipo === 'borrador' ? 'borrador' : 'definitivo', lista = [];
-      DOCS.filter(function (k) { return DATOS.docs[k] && (!o.clave || o.clave === k); }).forEach(function (clave) {
+      DOCS.filter(function (k) { return DATOS.docs[k] && (!o.clave || o.clave === k) && (tipo !== 'borrador' || INFORMES[k]); }).forEach(function (clave) {   // los borradores solo existen de los informes
         DATOS.docs[clave].unidades.forEach(function (u) {
           var quiere = o.todo || tipo === 'borrador';
           if (!quiere) { var st = estadoDe(u, clave) || (GOOGLE[clave + '|' + u.unidad] === 'alDia' ? 'alDia' : 'falta'); quiere = st === 'falta' || st === 'cambiado' || st === 'fallo'; }
@@ -178,7 +180,7 @@
   }
 
   var api = { crear: crear, DOC: DOC, DOCS: DOCS, clavePieza: clavePieza };
-  if (typeof window !== 'undefined' && raiz.PdfCarpeta && raiz.PdfInformes) { var vivo = crear({ carpeta: raiz.PdfCarpeta, informes: raiz.PdfInformes }); Object.keys(vivo).forEach(function (k) { api[k] = vivo[k]; }); }
+  if (typeof window !== 'undefined' && raiz.PdfCarpeta && raiz.PdfInformes) { var vivo = crear({ carpeta: raiz.PdfCarpeta, informes: raiz.PdfInformes, documentos: raiz.PdfDocumentos }); Object.keys(vivo).forEach(function (k) { api[k] = vivo[k]; }); }
   raiz.DocumentosInformes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

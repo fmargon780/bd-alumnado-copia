@@ -1,0 +1,69 @@
+/* Los documentos de «Documentos» que no son un informe por unidad, dibujados en el navegador (filas 228 a 230 de la 173). Hoy Google los hace de HTML (PendientesHtml.gs, SeguimientoHtml.gs…); aquí se dibujan con jsPDF y su plugin de tablas
+   (web/lib/) con la misma forma: A4 vertical, márgenes de 15 mm y 18 mm, membrete a todo el ancho del texto, título, subtítulo y tabla con cabecera azul claro. Lo que lleva cada hoja NO se decide aquí: llega ya compuesto
+   (texto con sus marcas rellenas, filas, cabeceras, huella) de las mismas funciones de Google (PendientesWeb.gs…). Cada documento es una función pura: modelo y membrete (imagen) dentro, bytes del PDF fuera. No guarda nada y no mira ni la
+   hora ni la carpeta. */
+(function (raiz) {
+  'use strict';
+  var A4 = { ancho: 595.28, alto: 841.89 }, MX = 51, MY = 42.5, UTIL = A4.ancho - 2 * MX, AZUL = [217, 225, 242], GRIS = [153, 153, 153], MEMBRETE_ALTO_MAX = 90;
+
+  function formato(mime) { return /png/i.test(mime) ? 'PNG' : /jpe?g/i.test(mime) ? 'JPEG' : /webp/i.test(mime) ? 'WEBP' : /gif/i.test(mime) ? 'GIF' : 'PNG'; }
+  function nuevoDoc(o) {
+    var J = o.jsPDF || (raiz.jspdf && raiz.jspdf.jsPDF);
+    if (!J) throw new Error('No ha cargado la biblioteca de PDF.');
+    var d = new J({ unit: 'pt', format: 'a4', orientation: 'portrait', compress: true });
+    d.setTextColor(0); d.setDrawColor(0);
+    return d;
+  }
+  /* El membrete a todo el ancho del texto. Devuelve lo que ocupa (alto + aire) y si se pudo poner. */
+  function membrete(d, m, y) {
+    if (!m || !m.bytes) return { alto: 0, puesto: false };
+    try {
+      var p = d.getImageProperties(m.bytes), w = UTIL, h = w * (p.height / p.width);
+      if (h > MEMBRETE_ALTO_MAX) { w = w * MEMBRETE_ALTO_MAX / h; h = MEMBRETE_ALTO_MAX; }   // una imagen que no tiene la forma de un membrete no se come la hoja
+      d.addImage(m.bytes, formato(m.mime), MX, y, w, h);
+      return { alto: h + 10, puesto: true };
+    } catch (e) { return { alto: 0, puesto: false }; }
+  }
+  /* Un texto en renglones que caben en `ancho`; devuelve el alto que ocupa (a `tam` puntos, interlineado 1.2). */
+  function texto(d, t, x, y, ancho, tam, estilo, opc) {
+    d.setFont('helvetica', estilo || 'normal'); d.setFontSize(tam);
+    var lin = d.splitTextToSize(String(t), ancho), paso = tam * 1.2;
+    for (var i = 0; i < lin.length; i++) d.text(lin[i], x, y + tam + i * paso, opc);
+    return lin.length * paso;
+  }
+  function final(d, sinMembrete) {
+    var hojas = d.internal.getNumberOfPages();
+    return { bytes: new Uint8Array(d.output('arraybuffer')), paginas: hojas, sinMembrete: !!sinMembrete };
+  }
+
+  /* La relación de pendientes de una etapa. `rel`: una Relación de pendientesWebModelo_ (PendientesWeb.gs). Una página por cada página del modelo (la paginación ya la hizo Google). */
+  function relacion(rel, o) {
+    var d = nuevoDoc(o), sinMembrete = false;
+    rel.paginas.forEach(function (pg, i) {
+      if (i) d.addPage();
+      var y = MY, m = membrete(d, o.membrete, y);
+      if (!m.puesto) sinMembrete = true;
+      y += m.alto;
+      y += texto(d, pg.titulo, MX, y + 6, UTIL, 13, 'bold') + 10;
+      y += texto(d, pg.subtitulo, MX, y, UTIL, 10.5, 'normal') + 10;
+      if (pg.sinPendientes) y += texto(d, pg.sinPendientes, MX, y, UTIL, 10.5, 'italic') + 10;
+      else {
+        d.autoTable({
+          startY: y, margin: { left: MX, right: MX, top: MY, bottom: MY }, theme: 'grid', head: [pg.cab], body: pg.filas.map(function (f) { return [f[0], f[1], f[2].join('\n')]; }),
+          styles: { font: 'helvetica', fontSize: 9.5, cellPadding: { top: 3, bottom: 3, left: 5, right: 5 }, lineColor: GRIS, lineWidth: 0.75, textColor: 0, valign: 'top', halign: 'left' },
+          headStyles: { fillColor: AZUL, textColor: 0, fontStyle: 'bold' }, columnStyles: { 0: { cellWidth: UTIL * 0.45 }, 1: { cellWidth: UTIL * 0.06, halign: 'center' } }
+        });
+        y = (d.lastAutoTable && d.lastAutoTable.finalY || y) + 8;
+      }
+      if (pg.pie) {
+        d.setPage(d.internal.getNumberOfPages());
+        d.setTextColor(85); texto(d, pg.pie, A4.ancho - MX, y, UTIL, 8.5, 'normal', { align: 'right' }); d.setTextColor(0);   // el pie, bajo la tabla y a la derecha, en gris
+      }
+    });
+    return final(d, sinMembrete);
+  }
+
+  var api = { relacion: relacion, A4: A4 };
+  raiz.PdfDocumentos = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -116,6 +116,12 @@
     var entradas = Object.assign({}, o.entradas || {}, { hojas: sobreponer((o.entradas || {}).hojas, o.lectura, tablas) });
     var m = W.montar(entradas);
     if (typeof o.preparar === 'function') o.preparar(m.mundo, m.P);
+    /* Algunas funciones leen la tabla del alumnado (ALUMNADO…): con `conTabla` se hace antes, con las mismas dos vueltas que la puesta al día (`calcular`). Lo que sale de ahí no es un cambio: la foto de «antes» se toma después. */
+    if (o.conTabla) {
+      var hecha = false;
+      try { m.P.leer('cargarHistorico')(); hecha = m.P.leer('construirAlumnado')() && m.P.leer('construirAlumnado')(); } catch (e) { hecha = false; }
+      if (!hecha) return { ok: false, resultado: undefined, error: 'No se ha podido hacer la tabla del alumnado con los ficheros de Séneca.', doc: null, ops: [], fuera: [] };
+    }
     var antes = fotoDeLibro(m.mundo.libro), resultado, error = '';
     try {
       var f = m.P.leer(o.funcion);
@@ -123,6 +129,7 @@
       resultado = f.apply(null, (o.args || []).concat([o.correo || '']));
     } catch (e) { error = String(e && e.message ? e.message : e); if (error === 'No existe: ' + o.funcion) error = 'Esta versión de la aplicación no sabe hacer eso todavía.'; }
     if (error) return { ok: false, resultado: undefined, error: error, doc: null, ops: [], fuera: [] };
+    if (o.soloLeer) return { ok: true, resultado: resultado, error: '', doc: null, ops: [], fuera: [] };   // leer no deja cambio, pase lo que pase en la memoria
     var despues = fotoDeLibro(m.mundo.libro), ops = [], fuera = [];
     Object.keys(Object.assign({}, antes, despues)).sort().forEach(function (t) {
       if (DERIVADAS.indexOf(t) !== -1) return;
@@ -134,7 +141,25 @@
     return { ok: true, resultado: resultado, error: '', doc: ops.length ? K.nuevo(o.funcion, o.correo || '', ops, o.ahora) : null, ops: ops, fuera: fuera };
   }
 
-  var api = { TABLAS: TABLAS, LEE: LEE, PESTANAS: PESTANAS, CLAVES: CLAVES, CABECERA: CABECERA, codificar: codificar, decodificar: decodificar, diferencia: diferencia, aplicar: aplicar, sobreponer: sobreponer, ejecutar: ejecutar };
+  /* Leer con el programa de Google lo que una pantalla pide (por ejemplo `webQuienViene`), con lo guardado en `cambios` encima y sin dejar nada. Mismos parámetros que `ejecutar`. */
+  function leer(o) { return ejecutar(Object.assign({}, o, { soloLeer: true })); }
+
+  /* El adaptador para cambios-entradas.js de cualquier función de `funciones` ({ nombre: 1 }): `convertir` ejecuta la función real y da el cambio y lo que ella contestó; lanza el mismo error que la función. `contexto()` da lo que pide
+     `ejecutar` (entradas, conTabla…). La pantalla no pinta entradas sueltas: vuelve a leer con `leer` después de guardar. */
+  function adaptador(funciones, contexto) {
+    return {
+      funciones: funciones,
+      convertir: function (funcion, args, ctx) {
+        var r = ejecutar(Object.assign({ lectura: ctx.lectura, funcion: funcion, args: args, correo: ctx.miCorreo, ahora: ctx.ahora }, contexto ? contexto() : {}));
+        if (!r.ok) throw new Error(r.error);
+        if (r.fuera.length) throw new Error('Esta operación toca pestañas que la web nueva todavía no sabe guardar (' + r.fuera.join(', ') + ').');
+        return { doc: r.doc, resultado: r.resultado };
+      },
+      entradas: function () { return []; }
+    };
+  }
+
+  var api = { leer: leer, adaptador: adaptador, TABLAS: TABLAS, LEE: LEE, PESTANAS: PESTANAS, CLAVES: CLAVES, CABECERA: CABECERA, codificar: codificar, decodificar: decodificar, diferencia: diferencia, aplicar: aplicar, sobreponer: sobreponer, ejecutar: ejecutar };
   raiz.CambiosEjecutar = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -42,7 +42,7 @@ const CENTRO_PARTIDA_ = {
 
 /* La versión que se enseña en el panel. Codigo.gs tiene la suya; mientras
    esta exista, manda esta. */
-const VERSION_BD = 'BD v240';
+const VERSION_BD = 'BD v241';
 
 /*** BaseHojas.gs ***/
 /*** ================= NOMBRES DE PESTAÑAS, PREFIJOS Y CLAVES QUE USA TODO EL PROGRAMA =================
@@ -38234,7 +38234,7 @@ function buscadorIndiceLeer_(carpeta) {
 const CUENTAS_ENTRADAS_FICHERO_ = '_cuentas-entradas.json';
 const CUENTAS_ENTRADAS_FORMATO_ = 1;
 const CUENTAS_ENTRADAS_HOJAS_ = ['OFERTA', '_excel_jefatura', '_mesa_marcas', '_mesa_modelos', '_codigos_excel', '_notas', '_correcciones', '_revisados', '_transito', '_centro'];
-const CUENTAS_ENTRADAS_HOJAS_ESCRITURA_ = ['_cursos', '_esperados_manual', '_espera_gestion', '_admision_grados', '_sobres', '_provisionales', '_planificacion', '_resolucion', '_objetivos', '_estadisticas'];
+const CUENTAS_ENTRADAS_HOJAS_ESCRITURA_ = ['_cursos', '_admision_grados', '_sobres', '_provisionales', '_planificacion', '_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias'];
 const CUENTAS_ENTRADAS_CURSOS_NOTAS_ = ['1º', '2º', '3º', '4º'];
 const CUENTAS_ENTRADAS_PROP_HUELLA_ = 'WEB_NUEVA_CUENTAS_ENTRADAS';
 

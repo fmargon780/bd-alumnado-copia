@@ -11,14 +11,25 @@
   'use strict';
   var K = raiz.CambiosCarpeta || (typeof require !== 'undefined' ? require('./cambios-carpeta.js') : null);
 
-  /* Las pestañas que estas funciones leen y escriben (las que Google deja en `hojasEscritura`; CuentasEntradas.gs lleva la misma lista y una prueba lo comprueba). */
-  var TABLAS = ['_esperados_manual', '_espera_gestion', '_admision_grados', '_sobres', '_provisionales', '_planificacion', '_resolucion', '_objetivos', '_estadisticas'];
-  /* Las que se leen y no se escriben (qué curso está en preparación…). Google deja las dos listas juntas en `hojasEscritura` (`PESTANAS`). */
-  var LEE = ['_cursos'];
-  var PESTANAS = LEE.concat(TABLAS);
+  /* Las pestañas que estas funciones ESCRIBEN (y leen). Google las deja en `hojasEscritura` (CuentasEntradas.gs lleva las mismas listas y una prueba lo comprueba). `_mesa_preferencias` la toca la planificación de sobres (`mesaGuardarFaltaSobre_`);
+     el resto de la mesa (`_mesa_bloques`, modelos, grupos) se añade cuando se pase la mesa. */
+  var TABLAS = ['_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias', '_notas'];
+  /* Las que solo se LEEN (qué curso está en preparación, y lo que Google lee de los ficheros: solicitudes de admisión, sobres, provisionales, planificación). Nunca salen como cambio: si una función las cambia, sale en `fuera`. */
+  var LEE = ['_cursos', '_admision_grados', '_sobres', '_provisionales', '_planificacion'];
+  /* `_notas` ya viene en `hojas` (la lee también la tabla del alumnado): no se repite en `hojasEscritura`. */
+  var PESTANAS = LEE.concat(TABLAS.filter(function (t) { return t !== '_notas'; }));
   /* De las que tienen una clave natural: las columnas (desde 0) que la forman. Cambiar esto cambia cómo se leen los cambios ya guardados: no se toca sin pasar por un formato nuevo. */
-  var CLAVES = { _esperados_manual: [0, 1], _objetivos: [0], _estadisticas: [0] };
+  var CLAVES = { _esperados_manual: [0, 1], _espera_gestion: [0], _objetivos: [0], _estadisticas: [0], _mesa_preferencias: [0] };
   var CABECERA = '#cabecera';
+  /* `_notas` ya se guarda por cambios desde la ficha (cambios-notas.js) con campos con nombre, no con la fila entera: aquí se escribe igual para que las dos vías se lean entre sí. La clave es el Id de la nota; las fechas, en texto ISO. */
+  var CAB_NOTAS = ['Id', 'Clave', 'Fecha', 'Autor', 'Texto', 'CorregidaFecha', 'Tipo', 'Via', 'Resultado'];
+  var CAMPOS_NOTAS = ['clave', 'fecha', 'autor', 'texto', 'corregidaFecha', 'tipo', 'via', 'resultado'];
+  function texto(x) { return x && typeof x === 'object' && typeof x['$f'] === 'number' ? new Date(x['$f']).toISOString() : String(x === undefined || x === null ? '' : x); }
+  var FORMAS = { _notas: {
+    cabecera: CAB_NOTAS,
+    aValores: function (f) { var v = {}; CAMPOS_NOTAS.forEach(function (c, i) { v[c] = texto(f[i + 1]); }); return v; },
+    aFila: function (id, v) { return [id].concat(CAMPOS_NOTAS.map(function (c) { return v[c] === undefined ? '' : v[c]; })); }
+  } };
   /* Pestañas que sale de calcular() y no son entrada ni salida de estas funciones. */
   var DERIVADAS = ['ALUMNADO', 'AVISOS', 'NEAE', 'PRIMARIA', 'SECUNDARIA', 'MATRÍCULA', 'HISTORIAL', 'CUADRE PERSONAS', 'CUADRE MATERIAS', 'CUADRE CONTROLES'];
 
@@ -54,6 +65,14 @@
   /* Lo que cambió en una tabla, como operaciones; [] si no cambió nada. `antes` y `despues` ya codificadas. */
   function diferencia(tabla, antes, despues) {
     if (igual(antes, despues)) return [];
+    if (FORMAS[tabla]) {
+      var F = FORMAS[tabla], mapaA = {}, mapaD = {}, ordenD = [], opsF = [];
+      antes.slice(1).forEach(function (f) { if (f[0] !== '') mapaA[String(f[0])] = f; });
+      despues.slice(1).forEach(function (f) { if (f[0] !== '') { mapaD[String(f[0])] = f; ordenD.push(String(f[0])); } });
+      Object.keys(mapaA).forEach(function (k) { if (!mapaD[k]) opsF.push({ tabla: tabla, op: 'quitar', clave: k }); });
+      ordenD.forEach(function (k) { if (!mapaA[k] || !igual(F.aValores(mapaA[k]), F.aValores(mapaD[k]))) opsF.push({ tabla: tabla, op: 'poner', clave: k, valores: F.aValores(mapaD[k]) }); });
+      return opsF;
+    }
     var a = CLAVES[tabla] ? conClaves(tabla, antes.length ? antes : [[]]) : null, d = CLAVES[tabla] ? conClaves(tabla, despues.length ? despues : [[]]) : null;
     if (a && d) {
       var ops = [], mapaA = {}, mapaD = {};
@@ -74,6 +93,16 @@
     var quitadas = (lectura && lectura.quitadas && lectura.quitadas[tabla]) || [];
     if (!T && !quitadas.length) return base;
     var cod = codificar(base);
+    if (FORMAS[tabla]) {
+      var F = FORMAS[tabla], lis = cod.slice(1).filter(function (f) { return f[0] !== ''; });
+      if (T) T.filas.forEach(function (f) {
+        var fila = F.aFila(f.clave, f.valores || {}), i = -1;
+        lis.forEach(function (x, j) { if (String(x[0]) === f.clave) i = j; });
+        if (i === -1) lis.push(fila); else lis[i] = fila;
+      });
+      quitadas.forEach(function (k) { if (!(T && T.filas.some(function (f) { return f.clave === k; }))) lis = lis.filter(function (x) { return String(x[0]) !== k; }); });
+      return decodificar([cod[0] || F.cabecera].concat(lis));
+    }
     if (!CLAVES[tabla]) {
       if (!T) return base;
       return decodificar(T.filas.map(function (f) { return f.valores.fila.slice(); }));

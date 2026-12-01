@@ -99,7 +99,7 @@
     function controlador(op) {
       var entradas = [], ultimo = '', ultimoError = false;
       function estado() {
-        if (entradas.some(function (e) { return e.estado === 'pendiente'; })) { op.alEstado(entradas.some(function (e) { return e.estado === 'pendiente' && e.lenta; }) ? 'Sigue pendiente: la aplicación lo guardará en cuanto pueda (suele tardar menos de dos minutos).' : 'Guardando…', false); return; }
+        if (entradas.some(function (e) { return e.estado === 'pendiente'; })) { op.alEstado('Guardando…', false); return; }   /* docs/217, parte 1: ya no sale «Sigue pendiente»; mientras haya algo sin respuesta, «Guardando…» */
         op.alEstado(ultimo, ultimoError);
       }
       function acabar(e, r, t0) {

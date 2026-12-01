@@ -296,6 +296,12 @@
     if (oferta) pintarOferta(); else pintarLista();
   }
 
+  /* La oferta que ya se guardó en la carpeta de cambios manda sobre la de los ficheros (que Google rehace cada hora desde su pestaña). */
+  function ofertaDeLaCarpeta() {
+    var og = CONTROL && CONTROL.lectura && window.CambiosPaginas ? window.CambiosPaginas.oferta(CONTROL.lectura()) : null;
+    if (og && DATOS && DATOS.oferta) { DATOS.oferta = Object.assign({}, DATOS.oferta, { filas: og }); OF = null; }
+  }
+
   async function cargarCurso(curso) {
     var c = (IND.cursos || []).filter(function (x) { return x.curso === curso; })[0];
     if (!c) throw new Error('No encuentro ese curso entre las revisiones preparadas.');
@@ -307,6 +313,7 @@
     HORA = c.hora || IND.hora || '';
     OF = null;
     if (CONTROL) await CONTROL.cargar(HORA);
+    ofertaDeLaCarpeta();
     pintar();
   }
 
@@ -323,9 +330,13 @@
     $('selOferta').addEventListener('change', function () { FILTRO_OFERTA = $('selOferta').value; pintarOferta(); });
     $('resumenCuadre').addEventListener('click', function () { CUADRE_TOCADO = !$('cuadreEnComprobar').open; });   // como hoy: lo que la persona toca manda
     /* Instrucción 139: se escribe aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, quedan los enlaces a la app de hoy. */
-    if (await X.preparar()) {
-      CONTROL = X.controlador({ alCambiar: function () { if (DATOS) pintar(); }, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
-        alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } });
+    var alEstado = function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; };
+    /* Instrucción 172: si la carpeta privada ya tiene la subcarpeta `cambios`, lo escrito aquí se guarda como un cambio (cambios-entradas.js) y no como una petición. */
+    if (window.CambiosEntradas && window.CambiosCarpeta.hay && await window.CambiosCarpeta.hay()) {
+      CONTROL = window.CambiosEntradas.crear(window.CambiosCarpeta, { alCambiar: function () { if (DATOS) pintar(); }, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, alEstado: alEstado, miCorreo: IND.miCorreo || '',
+        contexto: function () { return { curso: CURSO, abiertos: IND.abiertos, enMarcha: IND.enMarcha, columnas: (DATOS && DATOS.oferta && DATOS.oferta.columnas) || [] }; }, info: function () { return { curso: CURSO }; } }, [window.CambiosPaginas.revision]);
+    } else if (await X.preparar()) {
+      CONTROL = X.controlador({ alCambiar: function () { if (DATOS) pintar(); }, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, alEstado: alEstado });
     }
     await cargarCurso(elegido.curso);
     $('pruebas').hidden = true;
@@ -334,7 +345,7 @@
     /* Instrucción 171: las cuentas se hacen en este ordenador (navegador-cuentas.js) y cambian lo que se ve. */
     if (window.NavegadorCuentas && window.NavegadorCuentas.debeArrancar(BUSQUEDA)) {
       window.NavegadorCuentas.arrancar({ privada: C, curso: CURSO, quiere: ['revision'], lineaHora: E.lineaHora,
-        usar: function (res, texto) { DATOS = res.revision; $('datos').textContent = texto; OF = null; pintar(); } });
+        usar: function (res, texto) { DATOS = res.revision; $('datos').textContent = texto; OF = null; ofertaDeLaCarpeta(); pintar(); } });
     }
   }
 

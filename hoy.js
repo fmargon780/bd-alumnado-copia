@@ -32,7 +32,8 @@
   function pintar(m) {
     ULTIMO = m;
     var vista = Object.assign({}, m, { escribe: !!CONTROL });
-    if (m.porMirar && m.porMirar.lista) vista.porMirar = { lista: m.porMirar.lista.filter(function (e) { return !CONTESTADAS[e.id]; }) };
+    var hechas = CONTROL && CONTROL.lectura && window.CambiosPaginas ? window.CambiosPaginas.respondidas(CONTROL.lectura()) : {};   // ya contestadas en la carpeta de cambios
+    if (m.porMirar && m.porMirar.lista) vista.porMirar = { lista: m.porMirar.lista.filter(function (e) { return !CONTESTADAS[e.id] && !(e.id in hechas); }) };
     var s = D.pintar(vista);
     poner('hoyToca', s.toca, false);
     poner('hoyTambien', s.tambien.nodos, s.tambien.oculto, 'caja');
@@ -49,9 +50,16 @@
     var cursos = ind.cursos || [];
     if (!cursos.length) throw new Error('«Inicio» todavía no está preparado.');
     /* Instrucción 139, parte 5: «Está bien» de «Por mirar» se contesta aquí si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */
-    if (await X.preparar()) {
-      CONTROL = X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); },
-        alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } });
+    var alEstado = function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; };
+    /* Instrucción 172: si la carpeta privada ya tiene la subcarpeta `cambios`, la respuesta se guarda como un cambio (cambios-entradas.js) y no como una petición. */
+    var viaCambios = !!window.CambiosEntradas && !!window.CambiosCarpeta.hay && await window.CambiosCarpeta.hay();
+    if (viaCambios) {
+      CONTROL = window.CambiosEntradas.crear(window.CambiosCarpeta, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, alEstado: alEstado, miCorreo: ind.miCorreo || '',
+        contexto: function () { return { lista: ((ULTIMO && ULTIMO.porMirar && ULTIMO.porMirar.lista) || []).map(function (e) { return e.id; }), version: window.VERSION_WEB || '' }; } }, [window.CambiosPaginas.porMirar]);
+      await CONTROL.cargar();
+    }
+    if (viaCambios || await X.preparar()) {
+      if (!viaCambios) CONTROL = X.controlador({ alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, alEstado: alEstado });
       $('hoyPorMirar').addEventListener('click', function (ev) {
         var b = ev.target && ev.target.closest ? ev.target.closest('button[data-por-mirar]') : null;
         if (!b || !ULTIMO) return;

@@ -42,7 +42,7 @@ const CENTRO_PARTIDA_ = {
 
 /* La versión que se enseña en el panel. Codigo.gs tiene la suya; mientras
    esta exista, manda esta. */
-const VERSION_BD = 'BD v254';
+const VERSION_BD = 'BD v255';
 
 /*** BaseHojas.gs ***/
 /*** ================= NOMBRES DE PESTAÑAS, PREFIJOS Y CLAVES QUE USA TODO EL PROGRAMA =================
@@ -39023,7 +39023,11 @@ function cambiosLeerEstado_() {
 function cambiosLeerRaiz_() {
   const id = PropertiesService.getScriptProperties().getProperty(BUSCADOR_PROP_CARPETA_);
   if (!id) return null;
-  try { const c = DriveApp.getFolderById(id); return c.isTrashed() ? null : c; } catch (e) { return null; }
+  try { const c = DriveApp.getFolderById(id); return c.isTrashed() ? null : c; } catch (e) {
+    /* docs/217, segundo revisor: con la activación hecha, un fallo de Drive aquí NO significa «no hay cambios»: Google escribiría en la pestaña tapada. Falla claro. */
+    if (cambiosLeerSeActivo_()) throw new Error('No he podido leer la carpeta de cambios (' + String(e && e.message ? e.message : e) + '). No sigo con las pestañas de siempre porque enseñarían datos viejos; se vuelve a intentar sola en la siguiente vuelta.');
+    return null;
+  }
 }
 
 /* Lee los cambios de la subcarpeta `carpeta` (con el fichero juntado de `raiz`, si lo hay: CambiosCompacto.gs) y los junta. Un fichero que no se puede leer (a medias) se cuenta en `aMedias` y se salta. */

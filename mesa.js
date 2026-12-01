@@ -40,6 +40,32 @@
     window.cargarMesa();
   }
 
+  /* Instrucción 172, tramo 3c: si existe la subcarpeta `cambios` y hay carpeta CENTRO DE DATOS, lo que se escribe en la mesa (modelos, operaciones, bloques, grupos, preferencias y marcas) se guarda como un fichero por cambio y cada nivel se calcula
+     aquí con la función real de Google (web/cambios-ejecutar.js). Si algo falla o no hay carpeta, queda como estaba (peticiones o el enlace a la app de hoy). */
+  async function viaNavegador(curso) {
+    var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
+    if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
+    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    if (!res || !res.entradas) return false;
+    var funciones = {};
+    ['mesaBorrarModelo', 'mesaCrearModelo', 'mesaGuardarBloques', 'mesaGuardarGrupos', 'mesaGuardarMarca', 'mesaGuardarOperaciones', 'mesaGuardarPreferencia', 'mesaMarcarDefinitivo', 'mesaRenombrarModelo'].forEach(function (f) { funciones[f] = 1; });
+    var correo = IND.miCorreo || '', ent = res.entradas;
+    var control = window.CambiosEntradas.crear(K, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: correo,
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } },
+      [window.CambiosEjecutar.adaptador(funciones, function () { return { entradas: ent, conTabla: true }; })]);
+    await control.cargar();
+    P.usarEjecutor(function (ce, estadoCurso, nivel) {
+      return window.CambiosEjecutar.calcular({ entradas: ent, lectura: control.lectura(), conTabla: true }, function (leer) {
+        var r = leer('mesaWebCalcularNivel_')(ce, estadoCurso, nivel);
+        return r ? JSON.parse(JSON.stringify(r)) : null;
+      });
+    });
+    P.activarEscritura(control);
+    window.ESTADO.miPapel = { rol: 'admin' };
+    $('paraCambiar').textContent = 'Para cambiar lo que no se puede aquí:';
+    return true;
+  }
+
   async function cargar() {
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('La mesa todavía no está preparada: la aplicación la deja hecha en su vuelta de cada hora.'); }
     P.poner(IND);
@@ -53,6 +79,7 @@
     var cursos = (IND.cursos || []).map(function (c) { return c.curso; });
     if (!cursos.length) throw new Error('La mesa todavía no está preparada.');
     var elegido = cursos.indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : cursos[0];
+    try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }
     if (IND.urlApp) $('enlaceApp').href = IND.urlApp;
     var sel = $('selCurso');
     sel.textContent = '';

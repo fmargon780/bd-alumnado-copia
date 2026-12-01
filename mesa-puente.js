@@ -10,7 +10,7 @@
   'use strict';
   var C = window.CarpetaWeb;
   var INDICE = '_mesa-indice.json';
-  var IND = null, CURSOS = {}, FICHEROS = {}, CARGADOS = {}, CONTROL = null;
+  var IND = null, CURSOS = {}, FICHEROS = {}, CARGADOS = {}, CONTROL = null, EJECUTOR = null;
   /* Lo que se puede escribir desde aquí (función de hoy -> cuántos argumentos lleva; el servidor lo vuelve a comprobar) y las funciones de la pantalla que lo piden. */
   var ESCRIBE = { mesaBorrarModelo: 2, mesaCrearModelo: 5, mesaGuardarBloques: 4, mesaGuardarGrupos: 3, mesaGuardarMarca: 3, mesaGuardarOperaciones: 5, mesaGuardarPreferencia: 4, mesaMarcarDefinitivo: 3, mesaRenombrarModelo: 3 };
   var UI_ESCRIBE = {};
@@ -247,16 +247,25 @@
       if (CARGADOS[k]) return CARGADOS[k];
       var f = FICHEROS[k];
       if (!f) throw noPreparado('la mesa de ' + nivel);
-      var x;
-      try { x = await C.leerJson(f.fichero); } catch (e) { throw noPreparado('la mesa de ' + nivel); }
+      var x = null;
+      /* Instrucción 172, tramo 3c: con la subcarpeta `cambios`, un curso que no está cerrado se calcula aquí con la función real de Google (y lo guardado en `cambios` encima); si no sale, se lee el fichero de siempre. */
+      if (EJECUTOR && CURSOS[ce] && CURSOS[ce].estadoCurso !== 'cerrado') { try { x = EJECUTOR(ce, CURSOS[ce].estadoCurso, nivel); } catch (e) { x = null; } }
+      if (!x) { try { x = await C.leerJson(f.fichero); } catch (e) { throw noPreparado('la mesa de ' + nivel); } }
       CARGADOS[k] = x;
       return x;
     },
+    /* `f(curso, estadoCurso, nivel)` devuelve { datos, otros } o null (lo que da `mesaWebCalcularNivel_` con CambiosEjecutar.calcular). */
+    usarEjecutor: function (f) { EJECUTOR = f; },
     activarEscritura: function (control) { CONTROL = control; if (SORTABLE_REAL) window.Sortable = SORTABLE_REAL; },
     escribe: function () { return !!CONTROL; },
     /* Vuelve a leer el índice y los ficheros de los niveles ya abiertos del curso (la aplicación los rehace antes de contestar una escritura). */
     recargar: async function (curso) {
       var abiertos = Object.keys(CARGADOS).filter(function (k) { return k.indexOf(curso + '|') === 0; });
+      if (EJECUTOR && CURSOS[curso] && CURSOS[curso].estadoCurso !== 'cerrado') {   // sin peticiones: no hay ficheros nuevos que leer, se vuelve a calcular lo abierto con lo guardado en `cambios`
+        abiertos.forEach(function (k) { delete CARGADOS[k]; });
+        for (var j = 0; j < abiertos.length; j++) { var p = abiertos[j].split('|'); try { await puente.cargarNivel(p[0], p[1]); } catch (e) { /* se queda sin él: se vuelve a pedir al abrirlo */ } }
+        return;
+      }
       var ind = await C.leerJson(INDICE), previos = CARGADOS;
       puente.poner(ind);
       Object.keys(previos).forEach(function (k) { CARGADOS[k] = previos[k]; });

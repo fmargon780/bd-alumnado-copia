@@ -12,20 +12,26 @@
   var K = raiz.CambiosCarpeta || (typeof require !== 'undefined' ? require('./cambios-carpeta.js') : null);
 
   /* Las pestañas que estas funciones ESCRIBEN (y leen). Google las deja en `hojasEscritura` (CuentasEntradas.gs lleva las mismas listas y una prueba lo comprueba). `_mesa_preferencias` la toca la planificación de sobres (`mesaGuardarFaltaSobre_`);
-     el resto de la mesa (`_mesa_bloques`, modelos, grupos) se añade cuando se pase la mesa. */
-  var TABLAS = ['_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias', '_notas'];
+     la mesa (instrucción 172, tramo 3c) escribe `_mesa_bloques` (clave = curso, también los grupos) y `_mesa_modelos` (clave = Id del modelo: la fila entera, con su JSON y su versión). Las marcas (`_mesa_marcas`) van por la ficha. */
+  var TABLAS = ['_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias', '_mesa_bloques', '_mesa_modelos', '_mesa_marcas', '_notas'];
   /* Las que solo se LEEN (qué curso está en preparación, y lo que Google lee de los ficheros: solicitudes de admisión, sobres, provisionales, planificación). Nunca salen como cambio: si una función las cambia, sale en `fuera`. */
   var LEE = ['_cursos', '_admision_grados', '_sobres', '_provisionales', '_planificacion'];
-  /* `_notas` ya viene en `hojas` (la lee también la tabla del alumnado): no se repite en `hojasEscritura`. */
-  var PESTANAS = LEE.concat(TABLAS.filter(function (t) { return t !== '_notas'; }));
+  /* `_notas` y `_mesa_marcas` ya vienen en `hojas` (las leen también las cuentas): no se repiten en `hojasEscritura`. */
+  var PESTANAS = LEE.concat(TABLAS.filter(function (t) { return t !== '_notas' && t !== '_mesa_marcas'; }));
   /* De las que tienen una clave natural: las columnas (desde 0) que la forman. Cambiar esto cambia cómo se leen los cambios ya guardados: no se toca sin pasar por un formato nuevo. */
-  var CLAVES = { _esperados_manual: [0, 1], _espera_gestion: [0], _objetivos: [0], _estadisticas: [0], _mesa_preferencias: [0] };
+  var CLAVES = { _esperados_manual: [0, 1], _espera_gestion: [0], _objetivos: [0], _estadisticas: [0], _mesa_preferencias: [0], _mesa_bloques: [0], _mesa_modelos: [0] };
   var CABECERA = '#cabecera';
   /* `_notas` ya se guarda por cambios desde la ficha (cambios-notas.js) con campos con nombre, no con la fila entera: aquí se escribe igual para que las dos vías se lean entre sí. La clave es el Id de la nota; las fechas, en texto ISO. */
   var CAB_NOTAS = ['Id', 'Clave', 'Fecha', 'Autor', 'Texto', 'CorregidaFecha', 'Tipo', 'Via', 'Resultado'];
   var CAMPOS_NOTAS = ['clave', 'fecha', 'autor', 'texto', 'corregidaFecha', 'tipo', 'via', 'resultado'];
   function texto(x) { return x && typeof x === 'object' && typeof x['$f'] === 'number' ? new Date(x['$f']).toISOString() : String(x === undefined || x === null ? '' : x); }
-  var FORMAS = { _notas: {
+  /* `_mesa_marcas` ya se guarda por cambios desde la ficha (cambios-ficha.js): clave = la del alumno, valores { conflictivo, bilingue, exentoFrances } (la marca entera). Igual aquí, para que la mesa y la ficha se lean entre sí; `Actualizado` no se guarda. */
+  var CAB_MARCAS = ['Clave', 'Conflictivo', 'Pide bilingüe', 'Exento de francés', 'Actualizado'];
+  var FORMAS = { _mesa_marcas: {
+    cabecera: CAB_MARCAS,
+    aValores: function (f) { return { conflictivo: !!f[1], bilingue: !!f[2], exentoFrances: !!f[3] }; },
+    aFila: function (id, v) { return [id, !!v.conflictivo, !!v.bilingue, !!v.exentoFrances, '']; }
+  }, _notas: {
     cabecera: CAB_NOTAS,
     aValores: function (f) { var v = {}; CAMPOS_NOTAS.forEach(function (c, i) { v[c] = texto(f[i + 1]); }); return v; },
     aFila: function (id, v) { return [id].concat(CAMPOS_NOTAS.map(function (c) { return v[c] === undefined ? '' : v[c]; })); }
@@ -138,8 +144,8 @@
     return f;
   }
 
-  /* Corre `funcion(...args, correo)` del programa de Google sobre las pestañas (con lo guardado encima) y saca el cambio. Nunca lanza: un fallo de la función sale en `error` con su mensaje y no deja cambio. */
-  function ejecutar(o) {
+  /* Monta el programa de Google con las pestañas (y lo guardado encima) y, si se pide, la tabla del alumnado. Devuelve { m } o { error }. */
+  function armar(o) {
     var W = raiz.CuentasWeb, tablas = o.tablas || TABLAS;
     if (!W || !W.montar) throw new Error('Falta cuentas-web.js.');
     var entradas = Object.assign({}, o.entradas || {}, { hojas: sobreponer((o.entradas || {}).hojas, o.lectura, tablas) });
@@ -149,8 +155,25 @@
     if (o.conTabla) {
       var hecha = false;
       try { m.P.leer('cargarHistorico')(); hecha = m.P.leer('construirAlumnado')() && m.P.leer('construirAlumnado')(); } catch (e) { hecha = false; }
-      if (!hecha) return { ok: false, resultado: undefined, error: 'No se ha podido hacer la tabla del alumnado con los ficheros de Séneca.', doc: null, ops: [], fuera: [] };
+      if (!hecha) return { error: 'No se ha podido hacer la tabla del alumnado con los ficheros de Séneca.' };
     }
+    return { m: m };
+  }
+
+  /* Varias lecturas con UN solo montaje del programa (la mesa lee un nivel entero con varios modelos): `hacer(leer)` recibe `leer(nombre)`, que da la función del programa de Google por su nombre, y devuelve lo que quiera. Nunca deja un
+     cambio. Lanza el error de lo que falle, con su mensaje. */
+  function calcular(o, hacer) {
+    var a = armar(o);
+    if (a.error) throw new Error(a.error);
+    return hacer(function (nombre) { return a.m.P.leer(nombre); });
+  }
+
+  /* Corre `funcion(...args, correo)` del programa de Google sobre las pestañas (con lo guardado encima) y saca el cambio. Nunca lanza: un fallo de la función sale en `error` con su mensaje y no deja cambio. */
+  function ejecutar(o) {
+    var tablas = o.tablas || TABLAS;
+    var a = armar(o);
+    if (a.error) return { ok: false, resultado: undefined, error: a.error, doc: null, ops: [], fuera: [] };
+    var m = a.m;
     var antes = fotoDeLibro(m.mundo.libro), resultado, error = '';
     try {
       var f = m.P.leer(o.funcion);
@@ -188,7 +211,7 @@
     };
   }
 
-  var api = { leer: leer, adaptador: adaptador, TABLAS: TABLAS, LEE: LEE, PESTANAS: PESTANAS, CLAVES: CLAVES, CABECERA: CABECERA, codificar: codificar, decodificar: decodificar, diferencia: diferencia, aplicar: aplicar, sobreponer: sobreponer, ejecutar: ejecutar };
+  var api = { leer: leer, calcular: calcular, adaptador: adaptador, TABLAS: TABLAS, LEE: LEE, PESTANAS: PESTANAS, CLAVES: CLAVES, CABECERA: CABECERA, codificar: codificar, decodificar: decodificar, diferencia: diferencia, aplicar: aplicar, sobreponer: sobreponer, ejecutar: ejecutar };
   raiz.CambiosEjecutar = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

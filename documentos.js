@@ -3,7 +3,7 @@
    por grupo y Enviar a los tutores. Los PDF los sigue haciendo la aplicación con la cola de siempre; esta página los pide por peticiones (documentos-puente.js) y los abre desde sus enlaces de Drive. */
 (function () {
   'use strict';
-  var C = window.CarpetaWeb, E = window.EntrarWeb, P = window.DocumentosPuente, X = window.EscrituraWeb;
+  var C = window.CarpetaWeb, E = window.EntrarWeb, P = window.DocumentosPuente, X = window.EscrituraWeb, DI = window.DocumentosInformes;
   var $ = function (id) { return document.getElementById(id); };
   var T0 = performance.now(), MEDIDO = false;
   /* Instrucción 149: dentro de una tarea, el paso lo dice la dirección (`?tarea=inicio&paso=enviar`) y la fila de pasos la pinta el menú; sin tarea, quedan los tres pasos de siempre. */
@@ -62,6 +62,7 @@
   function irA(paso) {
     PASO = paso;
     window.PASO_DOCUMENTOS_WEB = paso;
+    pintarBorradores();
     window.limpiarAviso();
     pintarPasos();
     pintarCabecera();
@@ -103,7 +104,8 @@
   async function viaNavegador(curso) {
     var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
     if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
-    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: ['informes'], lineaHora: E.lineaHora });
+    recibir(res);
     return activar(res);
   }
   async function activar(res) {
@@ -121,11 +123,40 @@
     return true;
   }
 
+  /* Fila 226: los informes de la ESO se hacen aquí. Los datos de cada unidad los dan las cuentas del navegador (`informes`); la pantalla se repinta cuando llegan o cuando termina una tanda. */
+  function recibir(res) { if (DI && DI.poner && res && res.informes) { DI.poner(res.informes, res.curso); pintarBorradores(); } return res; }
+  function repintar() {
+    pintarBorradores();
+    if (window.CURSO_VISTO && typeof window.cargarDocumentos === 'function') { window.olvidarLecturas_(['webDocumentosEstado']); window.DOCUMENTOS_ = null; window.cargarDocumentos(); }
+  }
+  function paraInformes(curso, yaConectada) {   // sin la carpeta `cambios` las cuentas no se hacían aquí: se piden solo para los informes. `yaConectada`: la carpeta CENTRO DE DATOS ya está abierta en esta página (no se vuelve a preguntar)
+    var NC = window.NavegadorCuentas;
+    if (!DI || !NC || !NC.debeArrancar(location.search)) return Promise.resolve(null);
+    return NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: ['informes'], lineaHora: E.lineaHora, conectada: !!yaConectada }).then(recibir, function () { return null; });
+  }
+  function pintarBorradores() {
+    var b = $('borradoresInformes');
+    if (b) b.hidden = !(DI && DI.activoPara && DI.activoPara(window.CURSO_VISTO) && PASO === 'documentos');
+  }
+  if (DI && DI.crear) {
+    DI.recalcular = function () {   // «Volver a generar» toma primero los datos de ahora; si no puede, se para y lo dice
+      return paraInformes(window.CURSO_VISTO, true).then(function (res) { if (!res || !res.informes) throw new Error('No he podido tomar los datos nuevos del Centro de datos: no se ha rehecho nada.'); });
+    };
+    DI.alCambiar(repintar);
+    P.usarPdf(DI);
+    $('botonBorradores').addEventListener('click', function () {
+      var t = $('textoBorradores'); t.textContent = 'Haciendo los borradores…'; $('botonBorradores').disabled = true;
+      DI.generar({ tipo: 'borrador', todo: true }).then(function (h) { return h.promesa; }).then(function (r) {
+        t.textContent = r ? (r.fallos ? 'Hechos ' + r.hechas + ' borradores; ' + r.fallos + ' con fallo.' : 'Borradores hechos en «Borradores (no compartir)».') : '';
+      }, function (e) { t.textContent = 'No he podido: ' + ((e && e.message) || e); }).then(function () { $('botonBorradores').disabled = false; });
+    });
+  }
+
   async function cargar() {
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('«Documentos» todavía no está preparado: la aplicación lo deja hecho en su vuelta de cada hora.'); }
     P.poner(IND);
     /* Fila 225: si la carpeta GESTIÓN DE ALUMNADO ya estaba elegida y con permiso, se lee el estado de los PDF para seguir por donde iba. No cambia nada de lo que se ve. */
-    if (window.PdfCarpeta) window.PdfCarpeta.restaurar().then(null, function () { /* se queda como estaba */ });
+    if (window.PdfCarpeta) window.PdfCarpeta.restaurar().then(function () { if (DI && DI.listo) DI.listo(); }, function () { /* se queda como estaba */ });
     var cursos = P.cursos();
     if (!cursos.length) throw new Error('«Documentos» todavía no está preparado.');
     /* Instrucción 140: se escribe aquí solo si la aplicación ha preparado las subcarpetas de peticiones; si no, queda el enlace a la app de hoy. */
@@ -147,8 +178,9 @@
     $('pruebas').hidden = true;
     $('documentosWeb').hidden = false;
     ver(elegido);
-    if (HAY) window.NavegadorCuentas.guardar({ arranque: { privada: C, curso: elegido, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora },
-      alListo: async function (res) { if (await activar(res)) ver(window.CURSO_VISTO || elegido); } }).catch(function () { /* se queda sin guardar y el aviso lo dice */ });
+    if (!HAY) paraInformes(elegido);   // fila 226
+    if (HAY) window.NavegadorCuentas.guardar({ arranque: { privada: C, curso: elegido, cursoLibre: true, sinResumen: true, quiere: ['informes'], lineaHora: E.lineaHora },
+      alListo: async function (res) { recibir(res); if (await activar(res)) ver(window.CURSO_VISTO || elegido); } }).catch(function () { /* se queda sin guardar y el aviso lo dice */ });
   }
 
   window.WebNueva = { resumenMedidas: function () { return window.MedidasWeb.resumen(); } };

@@ -86,7 +86,7 @@ function cajaGenerandoDocumentos_(g) {
   var que = g.paso === 'ordenar' ? '<b>Ordenando la carpeta de Drive…</b>' : (pieza && pieza.clave === 'preparar') ? '<b>Preparando los informes…</b>' : (pieza && pieza.clave === 'datos') ? '<b>Tomando los datos nuevos del Centro de datos…</b> Puede tardar unos minutos.' :
     '<b>Generando: ' + (NOMBRE_PIEZA_DOCS_[pieza && pieza.clave] || 'documento') + ' ' + Math.min(g.hechas + 1, g.total) + ' de ' + g.total + '</b>' +
     (pieza && pieza.unidad ? ' (' + escapaHtml(pieza.unidad) + ')' : '') + '. Empezó a las ' + horaDocumentos_(g.inicio) + '.';
-  return '<div class="doc-caja marcha">' + que + '<small>Puedes cerrar la web o irte a otra pantalla: sigue sola.</small>' +
+  return '<div class="doc-caja marcha">' + que + '<small>' + (g.enNavegador ? 'Deja esta página abierta hasta que termine. Si la cierras, al volver a abrirla sigue sola por donde iba.' : 'Puedes cerrar la web o irte a otra pantalla: sigue sola.') + '</small>' +
     '<div class="doc-barra"><i style="width:' + Math.round(100 * (g.hechas + g.fallos) / Math.max(1, g.total)) + '%"></i></div></div>';
 }
 

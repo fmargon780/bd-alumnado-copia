@@ -9,6 +9,7 @@
   var C = window.CarpetaWeb;
   var INDICE = '_documentos-indice.json';
   var PARADA_MS = 10 * 60 * 1000;   // igual que DOC_PARADA_MS_ de DocumentosEstado.gs
+  var PDF = null;   // fila 226: web/documentos-informes.js, los informes de la ESO que se hacen en este ordenador (no pasan por Google)
   var IND = null, CONTROL = null, CAMBIOS = null;   // CAMBIOS (instrucción 172, tramo 3d): { control, funciones, tutores(curso), plantilla(curso) } cuando el texto de las hojas y los tutores se guardan como cambios en la carpeta
   /* Lo que se puede escribir desde aquí (nombre de la función de hoy -> cuántos argumentos lleva; el servidor lo vuelve a comprobar). */
   var ESCRIBE = { webDocumentosGenerarLoQueFalta: 2, webDocumentosVolverAGenerar: 2, webDocumentosSeguir: 0, webDocumentosTutorGuardar: 5, webDocumentosEnviarPreguntar: 1, webDocumentosEnviar: 2, webPlantillaGuardar: 2, webRevisionMarcar: 4, webRevisionDeshacer: 3 };
@@ -75,6 +76,8 @@
 
   /* La cola de generación tal como está ahora: el índice dice cómo estaba al escribirlo y, desde entonces, el reloj sigue. */
   function generacionAhora() {
+    var gb = PDF && PDF.generacion();   // mientras esta página hace informes, la barra cuenta los suyos
+    if (gb) return gb;
     var g = clon((IND && IND.generacion) || { enCurso: false });
     var ahora = Date.now();
     g.ahora = ahora;
@@ -115,12 +118,32 @@
         if (pl) puente.plantilla = pl;
       } catch (err) { /* se queda lo del fichero */ }
     }
+    if (PDF) PDF.aplicar(e, curso);   // fila 226: los informes de la ESO, según lo que se ha hecho en este ordenador
     return e;
+  }
+
+  /* Fila 226: «Generar lo que falta» y «Volver a generar» de los informes de la ESO los hace esta página, sin Google; lo demás del paso sigue por Google. Devuelve una promesa, o null si no es cosa de esta página. */
+  function pdfEnNavegador(fn, args) {
+    var curso = String(args[0] || window.CURSO_VISTO);
+    if (!PDF || !PDF.maneja(curso)) return null;
+    if (fn === 'webDocumentosGenerarLoQueFalta' && (args[1] === 'documentos' || args[1] === 'informes')) {
+      var r = PDF.generar({});   // el selector de carpeta, si hace falta, se abre aquí mismo (dentro del clic)
+      return r.then(function (h) {
+        var resto = (CONTROL || (CAMBIOS && CAMBIOS.funciones[fn])) ? (CAMBIOS && CAMBIOS.funciones[fn] ? CAMBIOS.control : CONTROL).pedir(fn, [args[0], args[1]]).then(function (e) { return e.estado === 'hecha' ? clon(e.resultado) : { nada: true }; }, function () { return { nada: true }; }) : Promise.resolve({ nada: true });
+        return resto.then(function (g) { return { ok: true, nada: !!(h.nada && g && g.nada) }; });
+      });
+    }
+    if (fn === 'webDocumentosVolverAGenerar' && args[1] === 'informesEso') {
+      return (PDF.recalcular ? PDF.recalcular() : Promise.resolve()).then(function () { return PDF.generar({ todo: true }); }).then(function () { return { ok: true }; });
+    }
+    return null;
   }
 
   /* Lo que la pantalla pide con `llamar`: leer es leer los ficheros; escribir deja una petición. */
   function responder(fn, args) {
     var cu = String(args[0] || window.CURSO_VISTO);
+    var enNavegador = (fn === 'webDocumentosGenerarLoQueFalta' || fn === 'webDocumentosVolverAGenerar') ? pdfEnNavegador(fn, args) : null;
+    if (enNavegador) return enNavegador;
     if (Object.prototype.hasOwnProperty.call(ESCRIBE, fn)) {
       var porCambios = !!(CAMBIOS && CAMBIOS.funciones[fn]);
       if (!CONTROL && !porCambios) { soloEnLaApp(); return Promise.reject(new Error('Esto se cambia en la app de hoy.')); }
@@ -146,7 +169,7 @@
   window.llamarAlServidor_ = function (fn, args) { return responder(fn, args || []); };
 
   /* ---- Los botones que están dentro del HTML de la pantalla de hoy (`onclick="…"`) ---- */
-  function vivo(n) { return !!(LEER[n] || ((CONTROL || CAMBIOS) && UI_ESCRIBE[n])); }   // con escritura activada, también las que guardan por `llamar`
+  function vivo(n) { return !!(LEER[n] || ((CONTROL || CAMBIOS || (PDF && PDF.activoPara(window.CURSO_VISTO))) && UI_ESCRIBE[n])); }   // con escritura activada, también las que guardan por `llamar`
 
   /* Parte un texto por un separador que no esté entre comillas simples. */
   function partir(texto, sep) {
@@ -259,7 +282,9 @@
     activarEscritura: function (control) { CONTROL = control; },
     /* Instrucción 172, tramo 3d: `{ control, funciones: { nombre: 1 }, tutores(curso), plantilla(curso) }`; `tutores` da las filas { unidad, nombre, correo, trato } y `plantilla` lo que da `webPlantillaLeer`, los dos con lo guardado en `cambios` encima. */
     usarCambios: function (c) { CAMBIOS = c; },
-    escribe: function () { return !!CONTROL; },
+    escribe: function () { return !!CONTROL || !!(PDF && PDF.activoPara(window.CURSO_VISTO)); },
+    /* Fila 226: pone la pieza que hace los informes de la ESO en el ordenador (web/documentos-informes.js). */
+    usarPdf: function (p) { PDF = p; },
     pedir: function (fn, args) { return CONTROL.pedir(fn, args); },
     poner: function (indice) {
       IND = indice;

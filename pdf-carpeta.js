@@ -10,6 +10,7 @@
   /* Cómo se llama cada carpeta hoy y cómo se llamó antes (las mismas que `CARPETAS` de Carpetas.gs). */
   var DESTINOS = { informes: ['3. Informes por unidad', 'Informes por unidad'], borradores: ['4. Borradores (no compartir)', 'Borradores (no compartir)', 'Borradores'] };
   var ESTADOS = { hecha: 1, pendiente: 1, fallo: 1 };
+  var CAMPOS_PIEZA = ['estado', 'cuando', 'huella', 'n'];   // fila 226: `huella` y `n` solo en las piezas que hace el navegador
   var CLAVE_PIEZA = /^[A-Za-z0-9ºª._|\- ]{1,80}$/;
   var NOMBRE_PDF = /^[^\/\\:*?"<>|\u0000-\u001f]{1,150}\.pdf$/i;
 
@@ -35,17 +36,23 @@
     for (var i = 0; i < claves.length; i++) {
       var p = d.piezas[claves[i]];
       if (!claveBuena(claves[i])) return 'pieza rara';
-      if (!esObjeto(p) || !ESTADOS[p.estado] || !esIso(p.cuando) || Object.keys(p).length !== 2) return 'pieza rara';
+      if (!esObjeto(p) || !ESTADOS[p.estado] || !esIso(p.cuando)) return 'pieza rara';
+      var ks = Object.keys(p);
+      for (var j = 0; j < ks.length; j++) if (CAMPOS_PIEZA.indexOf(ks[j]) === -1) return 'pieza rara';
+      if (p.huella !== undefined && !(typeof p.huella === 'string' && /^[0-9a-f]{16}$/.test(p.huella))) return 'pieza rara';   // fila 226: la huella de lo que llevaba (un hash, nunca un dato)
+      if (p.n !== undefined && !(typeof p.n === 'number' && p.n >= 0 && p.n <= 5000 && Math.floor(p.n) === p.n)) return 'pieza rara';   // y cuántos alumnos
     }
     return '';
   }
 
   /* Un estado nuevo con esa pieza apuntada (el de antes no se toca). Lanza si la clave o el estado no valen. */
-  function marcar(estado, clave, estadoPieza, iso) {
+  function marcar(estado, clave, estadoPieza, iso, extra) {
     if (!claveBuena(clave)) throw new Error('Una pieza con un nombre que no puede guardarse.');
     if (!ESTADOS[estadoPieza]) throw new Error('Un estado de pieza que no existe.');
     var nuevo = JSON.parse(JSON.stringify(estado));
     nuevo.piezas[clave] = { estado: estadoPieza, cuando: iso };
+    if (extra && extra.huella !== undefined) nuevo.piezas[clave].huella = extra.huella;
+    if (extra && extra.n !== undefined) nuevo.piezas[clave].n = extra.n;
     nuevo.actualizado = iso;
     var m = motivoEstado(nuevo);
     if (m) throw new Error('El estado no vale: ' + m + '.');
@@ -162,6 +169,24 @@
       return estado;
     }
 
+    /* El membrete del centro: la imagen que se llama MEMBRETE (cualquier extensión) en «2. Ficheros del centro» o, si no, en la raíz de «GESTIÓN DE ALUMNADO» (como `blobMembrete_` de Google). Devuelve { bytes, mime } o null. Nunca lanza. */
+    async function leerMembrete() {
+      if (!RAIZ) return null;
+      var sitios = [await sub(RAIZ, ['2. Ficheros del centro', 'Ficheros del centro']), RAIZ];
+      for (var i = 0; i < sitios.length; i++) {
+        var d = sitios[i]; if (!d || !d.values) continue;
+        try {
+          for await (var par of d.values()) {
+            if (!par || par.kind !== 'file' || String(par.name).replace(/\.[^.]+$/, '').toLowerCase() !== 'membrete') continue;
+            var f = await par.getFile(), mime = String(f.type || '');
+            if (mime.indexOf('image/') !== 0) continue;
+            return { bytes: new Uint8Array(await f.arrayBuffer()), mime: mime };
+          }
+        } catch (e) { /* se prueba el siguiente sitio */ }
+      }
+      return null;
+    }
+
     /* Al abrir Documentos: vuelve a la carpeta recordada SIN preguntar nada (sin permiso ya dado, no hace nada) y lee el estado. Nunca lanza ni cambia lo que ve la usuaria. */
     async function restaurar() {
       var r = { abierta: false, estado: null };
@@ -186,7 +211,7 @@
       return '';
     }
 
-    return { abrir: abrir, guardarPdf: guardarPdf, leerEstado: leerEstado, guardarEstado: guardarEstado, restaurar: restaurar, elegir: elegir,
+    return { abrir: abrir, guardarPdf: guardarPdf, leerEstado: leerEstado, guardarEstado: guardarEstado, leerMembrete: leerMembrete, restaurar: restaurar, elegir: elegir,
       hayCarpeta: function () { return !!DIR; }, recuperado: function () { return RECUPERADO; } };
   }
 

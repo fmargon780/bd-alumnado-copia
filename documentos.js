@@ -131,7 +131,11 @@
     if (!m) return;
     [['ESO', 'pendientes'], ['BACH', 'pendientesBac']].forEach(function (x) {
       var r = m[x[0]];
-      DI.poner(r ? { unidades: [{ unidad: '', nombre: r.nombre, huella: r.huella, n: r.n, rel: r }] } : null, res.curso, x[1]);
+      DI.poner(r ? { unidades: [{ unidad: '', nombre: r.nombre, huella: r.huella, n: r.n, modelo: r }] } : null, res.curso, x[1]);
+    });
+    ['enterado', 'seguimiento'].forEach(function (k) {   // fila 229: una pieza por unidad
+      var l = res.pendientes[k];
+      DI.poner(l && l.length ? { unidades: l.map(function (h) { return { unidad: h.unidad, nombre: h.nombre, huella: h.huella, n: h.n, modelo: h }; }) } : null, res.curso, k);
     });
   }
   function repintar() {

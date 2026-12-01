@@ -1,4 +1,4 @@
-/* «Documentos»: lo que se hace aquí, en el ordenador: los informes por unidad de la ESO (fila 226, docs/226-PDF-2-INFORMES-ESO.md) y de Bachillerato (fila 227), y las relaciones de pendientes de la ESO y de Bachillerato (fila 228, docs/228-PDF-4-PENDIENTES.md): `informesEso`, `informesBac`, `pendientes`, `pendientesBac`. Cada documento es una lista de piezas (una por unidad, o una sola); la tanda, el estado de la carpeta y la huella son los mismos. Junta tres cosas que ya existen: los datos de cada unidad que calculan las cuentas del navegador (`informes` de
+/* «Documentos»: lo que se hace aquí, en el ordenador: los informes por unidad de la ESO (fila 226, docs/226-PDF-2-INFORMES-ESO.md) y de Bachillerato (fila 227), y las relaciones de pendientes de la ESO y de Bachillerato (fila 228, docs/228-PDF-4-PENDIENTES.md) y las hojas de «enterado» y de seguimiento mensual (fila 229, docs/229-PDF-5-ENTERADO-Y-SEGUIMIENTO.md): `informesEso`, `informesBac`, `pendientes`, `pendientesBac`, `enterado`, `seguimiento`. Cada documento es una lista de piezas (una por unidad, o una sola); la tanda, el estado de la carpeta y la huella son los mismos. Junta tres cosas que ya existen: los datos de cada unidad que calculan las cuentas del navegador (`informes` de
    cuentas-web.js, de InformesWeb.gs), el dibujo del PDF (pdf-informes.js) y la carpeta «GESTIÓN DE ALUMNADO» con su fichero de estado (pdf-carpeta.js). Lo que hace:
    · dice, pieza a pieza, si el informe está «Al día», «Falta», «Ha cambiado» o ha fallado, comparando la huella de lo que lleva el alumnado de ahora con la huella con la que se hizo (la apunta el estado de la carpeta);
    · «Generar lo que falta» y «Volver a generar» hacen los PDF de una en una: antes de empezar apuntan todas como pendientes, y cada una que sale se guarda y se apunta; si se cierra la página, al volver sigue sola por donde iba (`reanudar`);
@@ -7,8 +7,9 @@
    lleva solo la clave de pieza, el estado, la hora, un hash y cuántos alumnos. Si algo falla, la pieza queda «fallo» con el motivo, y las demás siguen. */
 (function (raiz) {
   'use strict';
-  var DOC = 'informesEso', DOCS = ['informesEso', 'informesBac', 'pendientes', 'pendientesBac'];   // los documentos que se hacen aquí (DOC es el primero, para quien no dice cuál)
-  var INFORMES = { informesEso: 1, informesBac: 1 };   // los que se dibujan con pdf-informes.js (con borrador); los demás, con pdf-documentos.js (solo definitivo, una sola pieza con `unidad` vacía)
+  var DOC = 'informesEso', DOCS = ['informesEso', 'informesBac', 'pendientes', 'pendientesBac', 'enterado', 'seguimiento'];   // los documentos que se hacen aquí (DOC es el primero, para quien no dice cuál)
+  var INFORMES = { informesEso: 1, informesBac: 1 };   // los que se dibujan con pdf-informes.js (con borrador); los demás, con pdf-documentos.js (solo definitivo): las relaciones son una sola pieza con `unidad` vacía y las hojas, una por unidad
+  var HOJAS = { enterado: 1, seguimiento: 1 };
   var clavePieza = function (unidad, tipo, clave) { return (clave || DOC) + '|' + unidad + '|' + (tipo || 'definitivo'); };
 
   function crear(aj) {
@@ -115,7 +116,7 @@
       try {
         if (!u) throw new Error('Esa unidad ya no está en el alumnado.');
         var esInforme = !!INFORMES[it.clave];
-        var out = esInforme ? PI.hacer({ datos: u, tipo: it.tipo, fecha: PI.fechaCorta(ahora()), membrete: borrador ? null : await membrete() }) : PD.relacion(u.rel, { membrete: await membrete() });
+        var out = esInforme ? PI.hacer({ datos: u, tipo: it.tipo, fecha: PI.fechaCorta(ahora()), membrete: borrador ? null : await membrete() }) : PD[HOJAS[it.clave] ? 'hoja' : 'relacion'](u.modelo, { membrete: await membrete() });
         await PC.guardarPdf(esInforme ? PI.destino(it.tipo) : 'informes', esInforme ? PI.nombre(u.unidad, it.tipo) : u.nombre, out.bytes);
         if (!borrador) { LOCALES[it.clave + '|' + u.unidad] = urlDe(out.bytes); }
         if (out.sinMembrete) MARCHA.sinMembrete = true;

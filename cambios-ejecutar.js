@@ -13,14 +13,18 @@
 
   /* Las pestañas que estas funciones ESCRIBEN (y leen). Google las deja en `hojasEscritura` (CuentasEntradas.gs lleva las mismas listas y una prueba lo comprueba). `_mesa_preferencias` la toca la planificación de sobres (`mesaGuardarFaltaSobre_`);
      la mesa (instrucción 172, tramo 3c) escribe `_mesa_bloques` (clave = curso, también los grupos) y `_mesa_modelos` (clave = Id del modelo: la fila entera, con su JSON y su versión). Las marcas (`_mesa_marcas`) van por la ficha. */
-  var TABLAS = ['_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias', '_mesa_bloques', '_mesa_modelos', '_mesa_marcas', '_notas'];
+  var TABLAS = ['_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias', '_mesa_bloques', '_mesa_modelos', '_mesa_marcas', 'PLAN B PLANTILLA', '_tutores', '_transito_config', '_transito', '_notas'];
   /* Las que solo se LEEN (qué curso está en preparación, y lo que Google lee de los ficheros: solicitudes de admisión, sobres, provisionales, planificación). Nunca salen como cambio: si una función las cambia, sale en `fuera`. */
   var LEE = ['_cursos', '_admision_grados', '_sobres', '_provisionales', '_planificacion'];
-  /* `_notas` y `_mesa_marcas` ya vienen en `hojas` (las leen también las cuentas): no se repiten en `hojasEscritura`. */
-  var PESTANAS = LEE.concat(TABLAS.filter(function (t) { return t !== '_notas' && t !== '_mesa_marcas'; }));
+  /* `_notas`, `_mesa_marcas` y `_transito` ya vienen en `hojas` (las leen también las cuentas): no se repiten en `hojasEscritura`. */
+  var YA_EN_HOJAS = ['_notas', '_mesa_marcas', '_transito'];
+  var PESTANAS = LEE.concat(TABLAS.filter(function (t) { return YA_EN_HOJAS.indexOf(t) === -1; }));
   /* De las que tienen una clave natural: las columnas (desde 0) que la forman. Cambiar esto cambia cómo se leen los cambios ya guardados: no se toca sin pasar por un formato nuevo. */
-  var CLAVES = { _esperados_manual: [0, 1], _espera_gestion: [0], _objetivos: [0], _estadisticas: [0], _mesa_preferencias: [0], _mesa_bloques: [0], _mesa_modelos: [0] };
+  var CLAVES = { _esperados_manual: [0, 1], _espera_gestion: [0], _objetivos: [0], _estadisticas: [0], _mesa_preferencias: [0], _mesa_bloques: [0], _mesa_modelos: [0], _tutores: [0], _transito: [0] };
   var CABECERA = '#cabecera';
+  /* Un nombre de tabla de un cambio no admite espacios: la pestaña «PLAN B PLANTILLA» (el texto de las hojas) viaja como `_plantilla`. */
+  var ALIAS = { 'PLAN B PLANTILLA': '_plantilla' };
+  function enCambio(t) { return ALIAS[t] || t; }
   /* `_notas` ya se guarda por cambios desde la ficha (cambios-notas.js) con campos con nombre, no con la fila entera: aquí se escribe igual para que las dos vías se lean entre sí. La clave es el Id de la nota; las fechas, en texto ISO. */
   var CAB_NOTAS = ['Id', 'Clave', 'Fecha', 'Autor', 'Texto', 'CorregidaFecha', 'Tipo', 'Via', 'Resultado'];
   var CAMPOS_NOTAS = ['clave', 'fecha', 'autor', 'texto', 'corregidaFecha', 'tipo', 'via', 'resultado'];
@@ -37,7 +41,8 @@
     aFila: function (id, v) { return [id].concat(CAMPOS_NOTAS.map(function (c) { return v[c] === undefined ? '' : v[c]; })); }
   } };
   /* Pestañas que sale de calcular() y no son entrada ni salida de estas funciones. */
-  var DERIVADAS = ['ALUMNADO', 'AVISOS', 'NEAE', 'PRIMARIA', 'SECUNDARIA', 'MATRÍCULA', 'HISTORIAL', 'CUADRE PERSONAS', 'CUADRE MATERIAS', 'CUADRE CONTROLES'];
+  /* `_documentos` son las huellas de «ha cambiado» de los documentos: Google las rehace al leer los cambios, no se guardan. */
+  var DERIVADAS = ['_documentos', 'ALUMNADO', 'AVISOS', 'NEAE', 'PRIMARIA', 'SECUNDARIA', 'MATRÍCULA', 'HISTORIAL', 'CUADRE PERSONAS', 'CUADRE MATERIAS', 'CUADRE CONTROLES'];
 
   function celda(x) { return x instanceof Date ? { '$f': x.getTime() } : (x === undefined || x === null ? '' : x); }
   function viva(x) { return x && typeof x === 'object' && Object.keys(x).length === 1 && typeof x['$f'] === 'number' ? new Date(x['$f']) : x; }
@@ -95,8 +100,8 @@
 
   /* La tabla que sale de poner lo guardado en `cambios` encima de lo que dejó Google. `base` = filas (con fechas vivas); `lectura` = lo que da CambiosCarpeta.leer. Si nadie ha tocado la tabla, devuelve la base. */
   function aplicar(tabla, base, lectura) {
-    var T = lectura && lectura.hay && lectura.tablas && lectura.tablas[tabla];
-    var quitadas = (lectura && lectura.quitadas && lectura.quitadas[tabla]) || [];
+    var T = lectura && lectura.hay && lectura.tablas && lectura.tablas[enCambio(tabla)];
+    var quitadas = (lectura && lectura.quitadas && lectura.quitadas[enCambio(tabla)]) || [];
     if (!T && !quitadas.length) return base;
     var cod = codificar(base);
     if (FORMAS[tabla]) {
@@ -132,7 +137,7 @@
   function sobreponer(hojas, lectura, tablas) {
     var salida = Object.assign({}, hojas || {});
     (tablas || TABLAS).forEach(function (t) {
-      var T = lectura && lectura.hay && lectura.tablas && lectura.tablas[t], Q = lectura && lectura.quitadas && lectura.quitadas[t];
+      var T = lectura && lectura.hay && lectura.tablas && lectura.tablas[enCambio(t)], Q = lectura && lectura.quitadas && lectura.quitadas[enCambio(t)];
       if (T || (Q && Q.length)) salida[t] = aplicar(t, salida[t] || [], lectura);
     });
     return salida;
@@ -188,7 +193,7 @@
       var d = diferencia(t, antes[t] || [], despues[t] || []);
       if (!d.length) return;
       if (tablas.indexOf(t) === -1) { fuera.push(t); return; }
-      ops = ops.concat(d);
+      ops = ops.concat(d.map(function (o) { return Object.assign({}, o, { tabla: enCambio(o.tabla) }); }));
     });
     return { ok: true, resultado: resultado, error: '', doc: ops.length ? K.nuevo(o.funcion, o.correo || '', ops, o.ahora) : null, ops: ops, fuera: fuera };
   }

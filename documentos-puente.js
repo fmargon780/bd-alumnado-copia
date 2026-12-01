@@ -9,7 +9,7 @@
   var C = window.CarpetaWeb;
   var INDICE = '_documentos-indice.json';
   var PARADA_MS = 10 * 60 * 1000;   // igual que DOC_PARADA_MS_ de DocumentosEstado.gs
-  var IND = null, CONTROL = null;
+  var IND = null, CONTROL = null, CAMBIOS = null;   // CAMBIOS (instrucción 172, tramo 3d): { control, funciones, tutores(curso), plantilla(curso) } cuando el texto de las hojas y los tutores se guardan como cambios en la carpeta
   /* Lo que se puede escribir desde aquí (nombre de la función de hoy -> cuántos argumentos lleva; el servidor lo vuelve a comprobar). */
   var ESCRIBE = { webDocumentosGenerarLoQueFalta: 2, webDocumentosVolverAGenerar: 2, webDocumentosSeguir: 0, webDocumentosTutorGuardar: 5, webDocumentosEnviarPreguntar: 1, webDocumentosEnviar: 2, webPlantillaGuardar: 2, webRevisionMarcar: 4, webRevisionDeshacer: 3 };
   /* Las funciones de la pantalla que guardan algo por `llamar` (con la escritura activada están vivas) y las que solo mueven la pantalla. */
@@ -102,6 +102,19 @@
     window.MEMORIA_['webDocumentosEstado' + JSON.stringify([curso])] = e;
     puente.ultimaHora = x.hora || '';
     puente.plantilla = x.plantilla || null;
+    if (CAMBIOS) {   // lo guardado como cambio (tutores y texto de las hojas) manda sobre lo que dejó la aplicación en el fichero
+      try {
+        var tut = CAMBIOS.tutores(curso);
+        if (tut) {
+          var porUnidad = {};
+          (e.tutores || []).forEach(function (t) { porUnidad[t.unidad] = t; });
+          e.tutores = tut.map(function (t) { var o = porUnidad[t.unidad] || { enviadoEl: null, pendienteDeReenvio: false, informesAlDia: true }; return Object.assign({}, o, { unidad: t.unidad, nombre: t.nombre, correo: t.correo, trato: t.trato || '' }); });
+          window.MEMORIA_['webDocumentosEstado' + JSON.stringify([curso])] = e;
+        }
+        var pl = CAMBIOS.plantilla(curso);
+        if (pl) puente.plantilla = pl;
+      } catch (err) { /* se queda lo del fichero */ }
+    }
     return e;
   }
 
@@ -109,10 +122,11 @@
   function responder(fn, args) {
     var cu = String(args[0] || window.CURSO_VISTO);
     if (Object.prototype.hasOwnProperty.call(ESCRIBE, fn)) {
-      if (!CONTROL) { soloEnLaApp(); return Promise.reject(new Error('Esto se cambia en la app de hoy.')); }
+      var porCambios = !!(CAMBIOS && CAMBIOS.funciones[fn]);
+      if (!CONTROL && !porCambios) { soloEnLaApp(); return Promise.reject(new Error('Esto se cambia en la app de hoy.')); }
       var n = ESCRIBE[fn], enviados = args.slice(0, n);
       while (enviados.length < n) enviados.push(null);
-      return CONTROL.pedir(fn, enviados).then(function (e) {
+      return (porCambios ? CAMBIOS.control : CONTROL).pedir(fn, enviados).then(function (e) {
         if (e.estado !== 'hecha') throw new Error(e.error || 'No se ha podido guardar.');
         var resultado = clon(e.resultado);
         return leerIndice().then(function () { return resultado; }, function () { return resultado; });
@@ -132,7 +146,7 @@
   window.llamarAlServidor_ = function (fn, args) { return responder(fn, args || []); };
 
   /* ---- Los botones que están dentro del HTML de la pantalla de hoy (`onclick="…"`) ---- */
-  function vivo(n) { return !!(LEER[n] || (CONTROL && UI_ESCRIBE[n])); }   // con escritura activada, también las que guardan por `llamar`
+  function vivo(n) { return !!(LEER[n] || ((CONTROL || CAMBIOS) && UI_ESCRIBE[n])); }   // con escritura activada, también las que guardan por `llamar`
 
   /* Parte un texto por un separador que no esté entre comillas simples. */
   function partir(texto, sep) {
@@ -234,7 +248,7 @@
       if (escribe) el.setAttribute('data-escribe', '1');
     });
     Array.prototype.forEach.call(raiz.querySelectorAll('input, select, textarea'), function (el) {
-      var activo = el.hasAttribute('data-abrir') || (['data-onclick', 'data-onchange', 'data-oninput'].some(function (a) { return el.hasAttribute(a); }) && !el.hasAttribute('data-escribe')) || !!(CONTROL && el.matches(CAMPOS));
+      var activo = el.hasAttribute('data-abrir') || (['data-onclick', 'data-onchange', 'data-oninput'].some(function (a) { return el.hasAttribute(a); }) && !el.hasAttribute('data-escribe')) || !!((CONTROL || CAMBIOS) && el.matches(CAMPOS));
       if (!activo) el.disabled = true;
     });
   }
@@ -243,6 +257,8 @@
     INDICE: INDICE, ultimaHora: '', plantilla: null,
     /* Activa la escritura con el control de escritura.js (la aplicación ha preparado las subcarpetas de peticiones). */
     activarEscritura: function (control) { CONTROL = control; },
+    /* Instrucción 172, tramo 3d: `{ control, funciones: { nombre: 1 }, tutores(curso), plantilla(curso) }`; `tutores` da las filas { unidad, nombre, correo, trato } y `plantilla` lo que da `webPlantillaLeer`, los dos con lo guardado en `cambios` encima. */
+    usarCambios: function (c) { CAMBIOS = c; },
     escribe: function () { return !!CONTROL; },
     pedir: function (fn, args) { return CONTROL.pedir(fn, args); },
     poner: function (indice) {

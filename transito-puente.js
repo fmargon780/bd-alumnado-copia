@@ -8,7 +8,7 @@
   'use strict';
   var C = window.CarpetaWeb;
   var INDICE = '_transito-indice.json';
-  var IND = null, CONTROL = null;
+  var IND = null, CONTROL = null, CAMBIOS = null;   // CAMBIOS (instrucción 172, tramo 3d): { control, funciones, leer(funcion, curso) } cuando el plazo y aprobar una ficha se guardan como cambios en la carpeta
   /* Lo que se puede escribir desde aquí (nombre de la función de hoy -> cuántos argumentos lleva sin el correo, que pone la aplicación; el servidor lo vuelve a comprobar). */
   var ESCRIBE = { webTransitoTutorAlta: 1, webTransitoTutorBaja: 1, webTransitoTutorReenviar: 2, webTransitoPlazoGeneral: 2, webTransitoPlazoReabrir: 3, webTransitoRecordatorio: 2, webTransitoAprobar: 4 };
   /* Las funciones de la pantalla que guardan algo por `llamar` (con la escritura activada están vivas) y las que solo mueven la pantalla. */
@@ -83,23 +83,28 @@
   function responder(fn, args) {
     var cu = String(args[0] || window.CURSO_VISTO);
     if (Object.prototype.hasOwnProperty.call(ESCRIBE, fn)) {
-      if (!CONTROL) { soloEnLaApp(); return Promise.reject(new Error('Esto se cambia en la app de hoy.')); }
+      var porCambios = !!(CAMBIOS && CAMBIOS.funciones[fn]);
+      if (!CONTROL && !porCambios) { soloEnLaApp(); return Promise.reject(new Error('Esto se cambia en la app de hoy.')); }
       var n = ESCRIBE[fn], enviados = args.slice(0, n);
       while (enviados.length < n) enviados.push(null);
-      return CONTROL.pedir(fn, enviados).then(function (e) {
+      return (porCambios ? CAMBIOS.control : CONTROL).pedir(fn, enviados).then(function (e) {
         if (e.estado !== 'hecha') throw new Error(e.error || 'No se ha podido guardar.');
         var resultado = clon(e.resultado);
         return leerIndice().then(function () { return resultado; }, function () { return resultado; });
       });
     }
-    if (Object.prototype.hasOwnProperty.call(LECTURAS, fn)) return leerParte(cu, LECTURAS[fn]);
+    if (Object.prototype.hasOwnProperty.call(LECTURAS, fn)) {
+      /* Con `cambios`, lo que pintan estas listas lo calcula la función real de Google aquí mismo (con lo guardado encima); si no sale, el fichero de siempre. */
+      if (CAMBIOS) { try { return Promise.resolve(clon(CAMBIOS.leer(fn, cu))); } catch (e) { /* se lee el fichero */ } }
+      return leerParte(cu, LECTURAS[fn]);
+    }
     soloEnLaApp();
     return Promise.reject(new Error('Esto se cambia en la app de hoy.'));
   }
   window.llamar = function (fn) { return responder(fn, [].slice.call(arguments, 1)); };
 
   /* ---- Los botones que están dentro del HTML de la pantalla de hoy (`onclick="…"`) ---- */
-  function vivo(n) { return !!(LEER[n] || (CONTROL && UI_ESCRIBE[n])); }   // con escritura activada, también las que guardan por `llamar`
+  function vivo(n) { return !!(LEER[n] || ((CONTROL || CAMBIOS) && UI_ESCRIBE[n])); }   // con escritura activada, también las que guardan por `llamar`
 
   /* Parte un texto por un separador que no esté entre comillas simples. */
   function partir(texto, sep) {
@@ -183,8 +188,8 @@
       if (escribe) el.setAttribute('data-escribe', '1');
     });
     Array.prototype.forEach.call(raiz.querySelectorAll('input, select, textarea'), function (el) {
-      if (el.closest('#modalReenviarCorreo') || el.closest('#modalFicha')) { if (!CONTROL) el.disabled = true; return; }
-      if (!CONTROL) el.disabled = true;
+      if (el.closest('#modalReenviarCorreo') || el.closest('#modalFicha')) { if (!CONTROL && !CAMBIOS) el.disabled = true; return; }
+      if (!CONTROL && !CAMBIOS) el.disabled = true;
     });
   }
 
@@ -192,6 +197,8 @@
     INDICE: INDICE,
     /* Activa la escritura con el control de escritura.js (la aplicación ha preparado las subcarpetas de peticiones). */
     activarEscritura: function (control) { CONTROL = control; },
+    /* Instrucción 172, tramo 3d: `{ control, funciones: { nombre: 1 }, leer(funcion, curso) }`. */
+    usarCambios: function (c) { CAMBIOS = c; },
     escribe: function () { return !!CONTROL; },
     poner: function (indice) {
       IND = indice;

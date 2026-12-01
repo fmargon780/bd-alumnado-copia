@@ -92,6 +92,25 @@
     irA(PASO);
   }
 
+  /* Instrucción 172, tramo 3d: si existe la subcarpeta `cambios` y hay carpeta CENTRO DE DATOS, el texto de las hojas y el tutor de cada unidad se guardan como un fichero por cambio y se leen con el programa de Google aquí mismo
+     (web/cambios-ejecutar.js). Generar y enviar PDF siguen por peticiones (los hace Google). Si algo falla o no hay carpeta, queda como estaba. */
+  async function viaNavegador(curso) {
+    var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
+    if (!(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
+    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    if (!res || !res.entradas) return false;
+    var funciones = { webPlantillaGuardar: 1, webDocumentosTutorGuardar: 1 }, correo = IND.miCorreo || '', ent = res.entradas;
+    var control = window.CambiosEntradas.crear(K, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: correo,
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } },
+      [window.CambiosEjecutar.adaptador(funciones, function () { return { entradas: ent, conTabla: true }; })]);
+    await control.cargar();
+    var calcular = function (cu, nombre) { return window.CambiosEjecutar.calcular({ entradas: ent, lectura: control.lectura(), conTabla: true }, function (leer) { return nombre === 'tutores' ? leer('tutoresFilas_')(leer('libroDelCurso_')(cu)) : leer('webPlantillaLeer')(cu); }); };
+    P.usarCambios({ control: control, funciones: funciones,
+      tutores: function (cu) { return JSON.parse(JSON.stringify(calcular(cu, 'tutores'))); },
+      plantilla: function (cu) { return JSON.parse(JSON.stringify(calcular(cu, 'plantilla'))); } });
+    return true;
+  }
+
   async function cargar() {
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('«Documentos» todavía no está preparado: la aplicación lo deja hecho en su vuelta de cada hora.'); }
     P.poner(IND);
@@ -104,6 +123,7 @@
       $('soloMirar').textContent = 'Los PDF los hace la aplicación (tarda un poco): aquí se piden, se sigue cómo van y se abren.';
     }
     var elegido = cursos.indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : cursos[0];
+    try { await viaNavegador(elegido); } catch (e) { /* se queda como estaba */ }
     if (IND.urlApp) $('enlaceApp').href = IND.urlApp;
     var sel = $('selCurso');
     cursos.forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = 'Curso ' + c; sel.appendChild(o); });

@@ -45,6 +45,24 @@
     window.cargarTransitoJefatura();
   }
 
+  /* Instrucción 172, tramo 3d: si existe la subcarpeta `cambios` y hay carpeta CENTRO DE DATOS, el plazo general, reabrir un plazo y aprobar una ficha se guardan como un fichero por cambio y las listas (colegios, tutores, seguimiento y
+     bandeja) las calcula aquí el programa de Google con lo guardado encima (web/cambios-ejecutar.js). Dar de alta o de baja a un tutor, reenviar el correo y el recordatorio los hace Google: siguen por peticiones. Si algo falla o no hay carpeta, queda como estaba. */
+  async function viaNavegador(curso) {
+    var NC = window.NavegadorCuentas, K = window.CambiosCarpeta;
+    if (!curso || !(window.CambiosEntradas && window.CambiosEjecutar && NC && K && K.hay && await K.hay() && NC.debeArrancar(location.search))) return false;
+    var res = await NC.arrancar({ privada: C, curso: curso, cursoLibre: true, sinResumen: true, quiere: [], lineaHora: E.lineaHora });
+    if (!res || !res.entradas) return false;
+    var funciones = { webTransitoPlazoGeneral: 1, webTransitoPlazoReabrir: 1, webTransitoAprobar: 1 }, correo = IND.miCorreo || '', ent = res.entradas;
+    var control = window.CambiosEntradas.crear(K, { alCambiar: function () {}, alMedir: function (ms) { window.MedidasWeb.escribir(ms); }, miCorreo: correo,
+      alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } },
+      [window.CambiosEjecutar.adaptador(funciones, function () { return { entradas: ent, conTabla: true }; })]);
+    await control.cargar();
+    P.usarCambios({ control: control, funciones: funciones, leer: function (fn, cu) {
+      return window.CambiosEjecutar.calcular({ entradas: ent, lectura: control.lectura(), conTabla: true }, function (leer) { return JSON.parse(JSON.stringify(leer(fn)(cu))); });
+    } });
+    return true;
+  }
+
   async function cargar() {
     try { IND = await C.leerJson(P.INDICE); } catch (e) { throw new Error('«Tránsito» todavía no está preparado: la aplicación lo deja hecho en su vuelta de cada hora.'); }
     P.poner(IND);
@@ -54,6 +72,7 @@
         alEstado: function (texto, error) { var l = $('escritura'); l.textContent = texto || ''; l.className = 'estado-escritura' + (error ? ' estado-error' : ''); l.hidden = !texto; } }));
       $('soloMirar').textContent = 'Los tutores, el plazo, los correos y las fichas se cambian aquí; no hace falta la app de hoy.';
     }
+    try { await viaNavegador(P.cursos().indexOf(IND.enMarcha) !== -1 ? IND.enMarcha : P.cursos()[0]); } catch (e) { /* se queda como estaba */ }
     var cursos = P.cursos();
     /* Sin curso en preparación no hay tránsito que seguir: como la app de hoy, se vuelve a Inicio. */
     if (!cursos.length) { location.replace('hoy.html'); return; }

@@ -15,7 +15,7 @@
      la mesa (instrucción 172, tramo 3c) escribe `_mesa_bloques` (clave = curso, también los grupos) y `_mesa_modelos` (clave = Id del modelo: la fila entera, con su JSON y su versión). Las marcas (`_mesa_marcas`) van por la ficha. */
   var TABLAS = ['_esperados_manual', '_espera_gestion', '_resolucion', '_objetivos', '_estadisticas', '_mesa_preferencias', '_mesa_bloques', '_mesa_modelos', '_mesa_marcas', 'PLAN B PLANTILLA', '_tutores', '_transito_config', '_transito', '_notas'];
   /* Las que solo se LEEN (qué curso está en preparación, y lo que Google lee de los ficheros: solicitudes de admisión, sobres, provisionales, planificación). Nunca salen como cambio: si una función las cambia, sale en `fuera`. */
-  var LEE = ['_cursos', '_admision_grados', '_sobres', '_provisionales', '_planificacion'];
+  var LEE = ['_cursos', '_admision_grados', '_sobres', '_provisionales', '_planificacion', '_tutores_transito'];
   /* `_notas`, `_mesa_marcas` y `_transito` ya vienen en `hojas` (las leen también las cuentas): no se repiten en `hojasEscritura`. */
   var YA_EN_HOJAS = ['_notas', '_mesa_marcas', '_transito'];
   var PESTANAS = LEE.concat(TABLAS.filter(function (t) { return YA_EN_HOJAS.indexOf(t) === -1; }));

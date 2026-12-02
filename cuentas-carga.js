@@ -29,6 +29,14 @@
     });
   }
 
+  /* Fila 233: el Centro de datos nombra la matrícula de la ESO y la de Bachillerato sin el curso (`MatOMCMatr1ºESO.csv`) y el programa de las cuentas solo reconoce un fichero de matrícula si su nombre lo lleva.
+     Cuando el índice dice de qué curso es y el nombre no lo lleva, se le pone («MatOMCMatr1ºESO-26-27.csv»). Solo cambia el nombre que ve el programa de las cuentas: el fichero de la carpeta no se toca. */
+  function nombreParaLasCuentas(e) {
+    var n = String(e.fichero), curso = String(e.cursoEscolar || '');
+    if (e.clave !== 'matricula' || !curso || !/\.csv$/i.test(n) || n.indexOf(curso) !== -1) return n;
+    return n.replace(/\.csv$/i, '-' + curso + '.csv');
+  }
+
   async function cargar(o) {
     var C = o.centro, privada = o.privada;
     var t0 = Date.now();
@@ -40,7 +48,7 @@
     var ficheros = [];
     for (var i = 0; i < usadas.length; i++) {
       var e = usadas[i];
-      ficheros.push({ nombre: String(e.fichero), bytes: new Uint8Array(await C.leerBytes(e)), fecha: Date.parse(String(e.subido || '')) || 0 });
+      ficheros.push({ nombre: nombreParaLasCuentas(e), bytes: new Uint8Array(await C.leerBytes(e)), fecha: Date.parse(String(e.subido || '')) || 0 });
     }
     /* Los expedientes de Primaria y Secundaria: ficheros de un solo alumno. Su lista es `indice-alumnos.json` y están en `alumnos/<clave>/` (contrato del Centro de datos, «Los ficheros de un solo alumno»). */
     var expedientes = { 'Expedientes Primaria': [], 'Expedientes Secundaria': [] }, hayExpedientes = false;
@@ -72,5 +80,5 @@
     return r;
   }
 
-  G.CuentasCarga = { cargar: cargar, revivir: revivir, entradasQueSeUsan: entradasQueSeUsan, FICHERO_ENTRADAS: FICHERO_ENTRADAS };
+  G.CuentasCarga = { cargar: cargar, revivir: revivir, entradasQueSeUsan: entradasQueSeUsan, nombreParaLasCuentas: nombreParaLasCuentas, FICHERO_ENTRADAS: FICHERO_ENTRADAS };
 })();

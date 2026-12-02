@@ -67,11 +67,15 @@
     try { var j = revivir(await privada.leerJson(FICHERO_ENTRADAS)); entradas = { hojas: j.hojas || {}, hojasEscritura: j.hojasEscritura || {}, notas: j.notas || {}, hora: j.hora || '' }; } catch (err) { /* sin el fichero de Google se calcula sin él y se dice (`faltan`) */ }
     var carpetas = {}; carpetas[CARPETA_DATOS] = ficheros;
     if (hayExpedientes) { carpetas['Expedientes Primaria'] = expedientes['Expedientes Primaria']; carpetas['Expedientes Secundaria'] = expedientes['Expedientes Secundaria']; }
-    var r = G.CuentasWeb.calcular({ carpetas: carpetas, hojas: entradas.hojas, hojasEscritura: entradas.hojasEscritura, notas: entradas.notas, centro: o.datosCentro, quiere: o.quiere, clave: o.clave, curso: indice.cursoActual || undefined });
+    /* Lo que necesita web/cambios-ejecutar.js para correr funciones de Google en esta página: los ficheros de Séneca ya leídos y las pestañas (las de las cuentas y las de las funciones que escriben). Solo en la memoria de la página. */
+    var paraGuardar = { carpetas: carpetas, centro: o.datosCentro, hojas: Object.assign({}, entradas.hojas, entradas.hojasEscritura), notas: entradas.notas };
+    var r;
+    /* docs/224: guardar por cambios solo necesita estas entradas, no las cuentas: si las cuentas fallan, el error las lleva (`entradas`, `curso`) para que la página pueda guardar igual. */
+    try { r = G.CuentasWeb.calcular({ carpetas: carpetas, hojas: entradas.hojas, hojasEscritura: entradas.hojasEscritura, notas: entradas.notas, centro: o.datosCentro, quiere: o.quiere, clave: o.clave, curso: indice.cursoActual || undefined }); }
+    catch (err) { try { err.entradas = paraGuardar; err.curso = indice.cursoActual || '26-27'; } catch (e2) { /* un error que no se deja tocar sigue su camino */ } throw err; }
     r.curso = indice.cursoActual || '26-27';
     r.hora = C.horaDeLosDatos(indice, usadas);
-    /* Lo que necesita web/cambios-ejecutar.js para correr funciones de Google en esta página: los ficheros de Séneca ya leídos y las pestañas (las de las cuentas y las de las funciones que escriben). Solo en la memoria de la página. */
-    r.entradas = { carpetas: carpetas, centro: o.datosCentro, hojas: Object.assign({}, entradas.hojas, entradas.hojasEscritura), notas: entradas.notas };
+    r.entradas = paraGuardar;
     r.hojasEscritura = entradas.hojasEscritura;   // las pestañas de las funciones que escriben (web/cambios-ejecutar.js): no entran en las cuentas
     r.ficheros = ficheros.length;
     r.sinExpedientes = !hayExpedientes;

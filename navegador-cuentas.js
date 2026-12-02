@@ -79,8 +79,8 @@
     estado('Calculando con los ficheros de Séneca…', false, false);
     try {
       var res = await G.CuentasCarga.cargar({ centro: C, privada: o.privada, datosCentro: { nombre: '', codigo: '' }, quiere: o.quiere, clave: o.clave });
-      if (!res.ok || o.quiere.some(function (q) { return !res[q]; })) throw new Error('Las cuentas no han terminado bien.');
-      if (!o.cursoLibre && o.curso !== res.curso) throw new Error('Este curso no se calcula aquí: se ven los datos de la última puesta al día.');
+      if (!res.ok || o.quiere.some(function (q) { return !res[q]; })) throw conEntradas(new Error('Las cuentas no han terminado bien.'), res);
+      if (!o.cursoLibre && o.curso !== res.curso) throw conEntradas(new Error('Este curso no se calcula aquí: se ven los datos de la última puesta al día.'), res);
       if (o.usar) o.usar(res, o.lineaHora(res.hora).replace(/^Datos/, 'Datos de Séneca'));
       var ms = Math.round(tPrograma + performance.now() - T_TODO);
       var versionPie = $('version');
@@ -94,15 +94,23 @@
       /* Solo cifras, para que Google compare (comprobación `navegador-cuentas-igual`). Si no se puede escribir, no pasa nada. */
       if (!o.sinResumen) try { await o.privada.escribirJson('_navegador-cuentas.json', { formato: 1, hora: new Date().toISOString(), version: res.version, curso: res.curso, horaSeneca: res.hora, sinExpedientes: res.sinExpedientes, faltan: res.faltan, ms: ms, resumen: res.resumen }); } catch (e) { /* sin él, la comprobación espera */ }
       return res;
-    } catch (e) { fallo(e); }   // se queda lo de siempre, y la página dice por qué
+    } catch (e) {   // se queda lo de siempre, y la página dice por qué
+      fallo(e);
+      /* docs/224: para guardar por cambios no hacen falta las cuentas: si ya había entradas, se devuelven (marcadas) y la página guarda igual. */
+      if (o.paraGuardar && e && e.entradas) return { entradas: e.entradas, curso: e.curso || '', conFallo: true };
+    }
   }
+  function conEntradas(e, res) { if (res && res.entradas) { e.entradas = res.entradas; e.curso = res.curso; } return e; }
 
   /* docs/217, parte 2: cuando la web ya guarda en la carpeta de cambios (existe la subcarpeta `cambios`), «Quién viene», la mesa, «Estadísticas», «Documentos» y «Tránsito» se ven siempre, pero para guardar hace falta la carpeta CENTRO DE DATOS elegida en este
      navegador. Sin ella, los botones que guardan se ven y no hacen nada: al pulsar uno sale este aviso (no un error). Al elegir la carpeta, la pantalla se puede usar como siempre, sin recargar. Aquí no hay «Ahora no»: lo que se enseña es solo para mirar. */
   var TEXTO_GUARDAR = 'Para guardar aquí, elige una vez la carpeta CENTRO DE DATOS.';
   var TEXTO_SIN_NAVEGADOR = 'Para guardar aquí hace falta Chrome en un ordenador con acceso a la carpeta CENTRO DE DATOS. Mientras tanto solo se puede mirar.';
+  var TEXTO_NO_LEIDA = 'La carpeta CENTRO DE DATOS ya está elegida, pero ahora no se ha podido leer. Vuelve a cargar la página; si sigue igual, mira la causa de arriba.';
   var guardando = false;   // una sola espera de carpeta a la vez
+  var elegida = false;     // docs/224: la carpeta ya está elegida y abierta en este navegador: el aviso de elegirla no es verdad
   function avisarGuardar() {
+    if (elegida) return TEXTO_NO_LEIDA;   // la línea de arriba ya dice por qué falló; no se pisa
     var ok = typeof G.showDirectoryPicker === 'function';
     estado(ok ? TEXTO_GUARDAR : TEXTO_SIN_NAVEGADOR, false, true);
     var b = $('elegirCentro'), n = $('ahoraNo');
@@ -118,25 +126,25 @@
       lectura: function () { return otro && otro.lectura ? otro.lectura() : { hay: false }; },
       pedir: function (fn, args) {
         if (otro && funciones && !funciones[fn]) return otro.pedir(fn, args);
-        avisarGuardar();
-        return Promise.resolve({ id: 'sin-carpeta', funcion: fn, args: args, estado: 'fallida', resultado: null, aplicada: '', error: TEXTO_GUARDAR });
+        var texto = avisarGuardar();
+        return Promise.resolve({ id: 'sin-carpeta', funcion: fn, args: args, estado: 'fallida', resultado: null, aplicada: '', error: texto });
       }
     };
   }
   /* `o`: { arranque (las opciones de `arrancar`), alListo(res) (cuando hay carpeta y las cuentas están hechas: activa el guardado) }. No espera a nadie: la pantalla ya está pintada. */
   async function guardar(o) {
-    guardando = false;
+    guardando = false; elegida = false;
     if (typeof G.showDirectoryPicker !== 'function') { avisarGuardar(); return; }
     try { await cargarPrograma(); } catch (e) { fallo(e); return; }
     var C = G.CentroDatosWeb, r = await C.recordada();
-    async function seguir(conectada) { var res = await arrancar(conectada ? Object.assign({}, o.arranque, { conectada: true }) : o.arranque); if (res && res.entradas) { estado('', false, false); await o.alListo(res); } }
-    if (r.estado === 'abierta') { await seguir(); return; }
+    async function seguir(conectada) { var res = await arrancar(Object.assign({}, o.arranque, { paraGuardar: true }, conectada ? { conectada: true } : {})); if (res && res.entradas) { if (!res.conFallo) estado('', false, false); await o.alListo(res); } }
+    if (r.estado === 'abierta') { elegida = true; await seguir(); return; }
     guardando = true;
     avisarGuardar();
     $('elegirCentro').textContent = r.estado === 'permiso' ? 'Dar permiso a la carpeta CENTRO DE DATOS' : 'Elegir la carpeta CENTRO DE DATOS';
     $('elegirCentro').onclick = async function () {
       if (!(await C.conectar(r))) { estado('Esa carpeta no es la del Centro de datos. Elige la carpeta CENTRO DE DATOS.', true, true); $('elegirCentro').hidden = false; return; }
-      $('elegirCentro').hidden = true; guardando = false;
+      $('elegirCentro').hidden = true; guardando = false; elegida = true;
       await seguir(true);
     };
   }

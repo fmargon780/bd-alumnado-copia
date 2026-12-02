@@ -63,13 +63,13 @@
     var C = G.CentroDatosWeb;
     var r = await C.recordada();
     if (r.estado !== 'abierta' && !o.conectada) {   // `conectada`: la carpeta se acaba de elegir (guardar, abajo) y se usa tal cual
-      estado('Para ver los datos de Séneca al momento, elige una vez la carpeta CENTRO DE DATOS. Mientras tanto ves los de la última puesta al día.', false, true);
+      estado('Para ver los datos de Séneca al momento, elige una vez la carpeta CENTRO DE DATOS. Está en Google Drive. Solo se pide una vez en este ordenador. Mientras tanto ves los de la última puesta al día.', false, true);
       $('elegirCentro').hidden = false; $('ahoraNo').hidden = false;
       $('elegirCentro').textContent = r.estado === 'permiso' ? 'Dar permiso a la carpeta CENTRO DE DATOS' : 'Elegir la carpeta CENTRO DE DATOS';
       var sigue = await new Promise(function (listo) {
         $('ahoraNo').onclick = function () { try { G.sessionStorage.setItem(CLAVE_AHORA_NO, '1'); } catch (e) { /* se preguntará la próxima vez */ } listo(false); };
         $('elegirCentro').onclick = async function () {
-          if (await C.conectar(r)) listo(true); else estado('Esa carpeta no es la del Centro de datos. Prueba otra vez.', true, true);
+          if (await C.conectar(r)) listo(true); else estado('Esa carpeta no es la del Centro de datos. Elige la carpeta CENTRO DE DATOS.', true, true);
         };
       });
       $('elegirCentro').hidden = true; $('ahoraNo').hidden = true;
@@ -135,7 +135,7 @@
     avisarGuardar();
     $('elegirCentro').textContent = r.estado === 'permiso' ? 'Dar permiso a la carpeta CENTRO DE DATOS' : 'Elegir la carpeta CENTRO DE DATOS';
     $('elegirCentro').onclick = async function () {
-      if (!(await C.conectar(r))) { estado('Esa carpeta no es la del Centro de datos. Prueba otra vez.', true, true); $('elegirCentro').hidden = false; return; }
+      if (!(await C.conectar(r))) { estado('Esa carpeta no es la del Centro de datos. Elige la carpeta CENTRO DE DATOS.', true, true); $('elegirCentro').hidden = false; return; }
       $('elegirCentro').hidden = true; guardando = false;
       await seguir(true);
     };
